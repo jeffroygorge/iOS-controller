@@ -1,7 +1,10 @@
 import argparse
 import asyncio
 import json
+import math
 import socket
+import struct
+import zlib
 from pathlib import Path
 from urllib.parse import quote
 
@@ -11,7 +14,151 @@ import vgamepad as vg
 from aiohttp import WSMsgType, web
 
 BASE_DIR = Path(__file__).resolve().parent
+LAYOUTS_FILE = BASE_DIR / "layouts.json"
 MAX_X360 = 4
+
+BUILTIN_META = [
+    ("builtin:full", "Full Pad"),
+    ("builtin:quad_kart", "4-Quad Kart"),
+    ("builtin:joycon", "Switch / Kart"),
+    ("builtin:smash", "Smash / Fight"),
+]
+BUILTIN_LABELS = dict(BUILTIN_META)
+
+LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#162138"/>
+      <stop offset="100%" stop-color="#090e18"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="180" height="180" rx="40" fill="url(#bg)"/>
+  <rect width="180" height="180" rx="40" fill="url(#glow)"/>
+  <path d="M74 58 A22 22 0 0 1 106 58" fill="none" stroke="#38bdf8" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M62 47 A38 38 0 0 1 118 47" fill="none" stroke="#38bdf8" stroke-width="5.5" stroke-linecap="round" opacity="0.72"/>
+  <path d="M56 72 H124 C135 72 143 80 146 92 L152 121 C154 132 145 141 135 139 C128 137 123 130 119 122 C116 116 111 113 105 113 H75 C69 113 64 116 61 122 C57 130 52 137 45 139 C35 141 26 132 28 121 L34 92 C37 80 45 72 56 72 Z" fill="#f1f5f9"/>
+  <rect x="49" y="88" width="24" height="8" rx="3" fill="#0f172a"/>
+  <rect x="57" y="80" width="8" height="24" rx="3" fill="#0f172a"/>
+  <circle cx="119" cy="83" r="5" fill="#f59e0b"/>
+  <circle cx="129" cy="92" r="5" fill="#22c55e"/>
+  <circle cx="119" cy="101" r="5" fill="#ef4444"/>
+  <circle cx="109" cy="92" r="5" fill="#3b82f6"/>
+</svg>"""
+
+
+def generate_icon_png(size=180):
+    """Pure-Python anti-aliased 180x180 PNG icon for iOS Add to Home Screen."""
+    px_step = 2.0 / size
+    sin_a = math.sin(0.66)
+    cos_a = math.cos(0.66)
+
+    def clamp01(x):
+        return 0.0 if x < 0.0 else (1.0 if x > 1.0 else x)
+
+    def smooth(d):
+        t = clamp01(0.5 - d / (px_step * 1.35))
+        return t * t * (3.0 - 2.0 * t)
+
+    def smin(a, b, k):
+        h = max(k - abs(a - b), 0.0) / k
+        return min(a, b) - h * h * k * 0.25
+
+    def sd_rbox(px, py, bx, by, r):
+        qx = abs(px) - bx + r
+        qy = abs(py) - by + r
+        return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
+
+    def sd_capsule(px, py, ax, ay, bx, by, r):
+        pax, pay = px - ax, py - ay
+        bax, bay = bx - ax, by - ay
+        h = clamp01((pax * bax + pay * bay) / (bax * bax + bay * bay))
+        return math.hypot(pax - bax * h, pay - bay * h) - r
+
+    def sd_arc(px, py, cy, radius, thick):
+        au = abs(px)
+        dv = cy - py
+        if cos_a * au > sin_a * dv:
+            return math.hypot(au - radius * sin_a, dv - radius * cos_a) - thick
+        return abs(math.hypot(au, dv) - radius) - thick
+
+    buttons = (
+        (0.32, -0.075, 245, 158, 11),   # Top (Amber)
+        (0.425, 0.025, 34, 197, 94),    # Right (Green)
+        (0.32, 0.125, 239, 68, 68),     # Bottom (Red)
+        (0.215, 0.025, 59, 130, 246),   # Left (Blue)
+    )
+
+    rows = bytearray()
+    for y in range(size):
+        rows.append(0)
+        v = ((y + 0.5) / size) * 2.0 - 1.0
+        t_bg = (v + 1.0) * 0.5
+        base_r = 22.0 + (9.0 - 22.0) * t_bg
+        base_g = 33.0 + (14.0 - 33.0) * t_bg
+        base_b = 56.0 + (24.0 - 56.0) * t_bg
+
+        for x in range(size):
+            u = ((x + 0.5) / size) * 2.0 - 1.0
+            glow = clamp01(1.0 - math.hypot(u, v + 0.06) / 0.95)
+            glow = glow * glow * 0.24
+            r = base_r + (56.0 - base_r) * glow
+            g = base_g + (189.0 - base_g) * glow
+            b = base_b + (248.0 - base_b) * glow
+
+            # Wireless arcs above gamepad
+            a1 = smooth(sd_arc(u, v, -0.22, 0.22, 0.030))
+            a2 = smooth(sd_arc(u, v, -0.22, 0.37, 0.030)) * 0.72
+            aw = max(a1, a2)
+            if aw > 0.0:
+                r += (56.0 - r) * aw
+                g += (189.0 - g) * aw
+                b += (248.0 - b) * aw
+
+            # Gamepad silhouette
+            d_mid = sd_rbox(u, v - 0.02, 0.48, 0.21, 0.14)
+            d_lg = sd_capsule(u, v, -0.39, 0.04, -0.54, 0.39, 0.165)
+            d_rg = sd_capsule(u, v, 0.39, 0.04, 0.54, 0.39, 0.165)
+            d_body = smin(d_mid, min(d_lg, d_rg), 0.13)
+            ab = smooth(d_body)
+            if ab > 0.0:
+                shade = 243.0 - max(0.0, v + 0.15) * 18.0
+                r += (shade - r) * ab
+                g += ((shade + 3.0) - g) * ab
+                b += ((shade + 8.0) - b) * ab
+
+                # D-pad cutout
+                du, dv = u + 0.32, v - 0.025
+                d_dp = min(sd_rbox(du, dv, 0.13, 0.042, 0.016), sd_rbox(du, dv, 0.042, 0.13, 0.016))
+                ad = smooth(d_dp) * ab
+                if ad > 0.0:
+                    r += (15.0 - r) * ad
+                    g += (23.0 - g) * ad
+                    b += (42.0 - b) * ad
+
+                # 4 colored face buttons
+                for bx, by, cr, cg, cb in buttons:
+                    af = smooth(math.hypot(u - bx, v - by) - 0.052) * ab
+                    if af > 0.0:
+                        r += (cr - r) * af
+                        g += (cg - g) * af
+                        b += (cb - b) * af
+
+            rows.append(int(max(0, min(255, r))))
+            rows.append(int(max(0, min(255, g))))
+            rows.append(int(max(0, min(255, b))))
+
+    def chunk(tag, data):
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack("!IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b"")
+
+
+ICON_PNG_BYTES = generate_icon_png(180)
 
 X360_BUTTONS = {
     "a": vg.XUSB_BUTTON.XUSB_GAMEPAD_A,
@@ -81,15 +228,33 @@ def get_lan_ip():
         s.close()
 
 
+def load_pc_presets():
+    if not LAYOUTS_FILE.exists():
+        return {}
+    try:
+        data = json.loads(LAYOUTS_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {str(k): v for k, v in data.items() if isinstance(v, list)}
+    except (OSError, json.JSONDecodeError):
+        pass
+    return {}
+
+
+def save_pc_presets(presets: dict):
+    LAYOUTS_FILE.write_text(json.dumps(presets, indent=2), encoding="utf-8")
+
+
 class SlotManager:
     def __init__(self, max_players=8, preallocate=0):
         self.max_players = max_players
+        self.driver_mode = "ds4"
         self.slots = {}
         for i in range(min(preallocate, max_players)):
             self.slots[i] = {
                 "pad": vg.VDS4Gamepad(),
                 "mode": "ds4",
                 "ws": None,
+                "cid": "",
                 "persistent": True,
                 "name": "",
             }
@@ -100,10 +265,41 @@ class SlotManager:
     def _create_pad(self, mode):
         return vg.VDS4Gamepad() if mode == "ds4" else vg.VX360Gamepad()
 
-    def attach(self, ws, requested_mode="ds4", requested_slot=None, name=""):
-        requested_mode = requested_mode if requested_mode in ("ds4", "x360", "auto") else "ds4"
+    def set_driver_mode(self, mode):
+        if mode not in ("ds4", "x360", "auto"):
+            return []
+        self.driver_mode = mode
+        updated = []
+        x_used = 0
+        # Give connected phones priority for the 4 XInput slots
+        ordered = sorted(self.slots.keys(), key=lambda i: (0 if self.slots[i]["ws"] is not None else 1, i))
+        for idx in ordered:
+            entry = self.slots[idx]
+            if mode == "ds4":
+                target = "ds4"
+            else:
+                target = "x360" if x_used < MAX_X360 else "ds4"
+            if target == "x360":
+                x_used += 1
+            if entry["mode"] != target:
+                entry["pad"].reset()
+                entry["pad"].update()
+                del entry["pad"]
+                entry["pad"] = self._create_pad(target)
+                entry["mode"] = target
+            if entry["ws"] is not None:
+                updated.append((idx, entry))
+        return updated
 
-        # Build slot candidate list
+    def find_by_cid(self, cid, exclude_ws=None):
+        if not cid:
+            return None, None
+        for idx, entry in list(self.slots.items()):
+            if entry["cid"] == cid and entry["ws"] is not None and entry["ws"] is not exclude_ws:
+                return idx, entry["ws"]
+        return None, None
+
+    def attach(self, ws, requested_slot=None, name="", cid=""):
         candidates = []
         if isinstance(requested_slot, int) and 0 <= requested_slot < self.max_players:
             candidates.append(requested_slot)
@@ -121,11 +317,11 @@ class SlotManager:
 
         existing = self.slots.get(chosen)
         fallback = False
+        mode = self.driver_mode
 
-        # Determine actual mode (enforce 4-pad XInput ceiling)
-        if requested_mode == "auto":
+        if mode == "auto":
             target_mode = "x360" if self.x360_count() < MAX_X360 else "ds4"
-        elif requested_mode == "x360":
+        elif mode == "x360":
             current_is_x360 = existing is not None and existing["mode"] == "x360"
             if self.x360_count() < MAX_X360 or current_is_x360:
                 target_mode = "x360"
@@ -136,7 +332,6 @@ class SlotManager:
             target_mode = "ds4"
 
         if existing is not None:
-            # Reuse pre-allocated pad if mode matches; otherwise swap device
             if existing["mode"] != target_mode:
                 existing["pad"].reset()
                 existing["pad"].update()
@@ -144,6 +339,7 @@ class SlotManager:
                 existing["pad"] = self._create_pad(target_mode)
                 existing["mode"] = target_mode
             existing["ws"] = ws
+            existing["cid"] = cid
             existing["name"] = name
             entry = existing
         else:
@@ -151,6 +347,7 @@ class SlotManager:
                 "pad": self._create_pad(target_mode),
                 "mode": target_mode,
                 "ws": ws,
+                "cid": cid,
                 "persistent": False,
                 "name": name,
             }
@@ -167,6 +364,7 @@ class SlotManager:
         entry["pad"].reset()
         entry["pad"].update()
         entry["ws"] = None
+        entry["cid"] = ""
         entry["name"] = ""
         if not entry["persistent"]:
             del self.slots[slot_idx]
@@ -240,72 +438,270 @@ class SlotManager:
 
 
 HOST_HTML = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>PadBridge Host</title>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<title>PadBridge Host</title>
 <style>
-  body { margin:0; padding:28px; background:#0d1117; color:#e6edf3; font-family:system-ui,sans-serif; }
-  .wrap { max-width:920px; margin:0 auto; display:grid; grid-template-columns:280px 1fr; gap:24px; align-items:start; }
-  .card { background:#161b22; border:1px solid #30363d; border-radius:14px; padding:18px; }
-  h1 { margin:0 0 8px; font-size:22px; }
-  .url { font-family:monospace; font-size:13px; color:#58a6ff; word-break:break-all; }
-  .qr { width:240px; height:240px; border-radius:10px; background:#fff; display:block; margin:12px auto; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-top:12px; }
-  .slot { padding:12px; border-radius:10px; border:1px solid #30363d; background:#0d1117; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; background:#0d1117; color:#e6edf3; font-family:system-ui,sans-serif; }
+  .wrap { max-width:960px; margin:0 auto; display:grid; grid-template-columns:255px 1fr; gap:16px; align-items:start; }
+  @media (max-width:720px) { .wrap { grid-template-columns:1fr; } }
+  .stack { display:flex; flex-direction:column; gap:14px; }
+  .card { background:#161b22; border:1px solid #30363d; border-radius:14px; padding:14px; }
+  .brand { display:flex; align-items:center; justify-content:center; gap:9px; margin-bottom:8px; }
+  .brand img { width:30px; height:30px; border-radius:7px; }
+  h1 { margin:0 0 6px; font-size:17px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .sub { font-size:12px; color:#8b949e; line-height:1.35; }
+  .url { font-family:monospace; font-size:12px; color:#58a6ff; word-break:break-all; }
+  .qr { width:190px; height:190px; border-radius:10px; background:#fff; display:block; margin:10px auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:8px; margin-top:10px; }
+  .slot { padding:10px; border-radius:10px; border:1px solid #30363d; background:#0d1117; }
   .slot.on { border-color:#2ea043; background:#0f2417; }
   .slot.plugged:not(.on) { border-color:#9e6a03; }
-  .badge { font-size:11px; padding:2px 7px; border-radius:99px; background:#30363d; text-transform:uppercase; }
+  .badge { font-size:10px; padding:2px 7px; border-radius:99px; background:#30363d; text-transform:uppercase; }
   .on .badge { background:#238636; }
-  button { margin-top:10px; padding:8px 12px; border-radius:8px; border:1px solid #30363d; background:#21262d; color:#e6edf3; cursor:pointer; }
+  .slot-foot { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:6px; font-size:11px; color:#8b949e; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  button {
+    padding:7px 11px; border-radius:8px; border:1px solid #30363d;
+    background:#21262d; color:#e6edf3; cursor:pointer; font-size:12px; font-weight:600;
+  }
   button:hover { background:#30363d; }
+  button.active { background:#1f6feb; border-color:#58a6ff; color:#fff; }
+  button.del { border-color:#f85149; color:#ff7b72; padding:5px 8px; }
+  button.kick { border-color:#f85149; color:#ff7b72; padding:2px 7px; font-size:10px; }
+  .preset-item { display:inline-flex; align-items:center; gap:4px; }
+  #msg { font-size:12px; color:#3fb950; min-height:16px; margin-top:6px; }
 </style></head><body>
 <div class="wrap">
   <div class="card" style="text-align:center">
-    <h1>Scan to Play</h1>
+    <div class="brand">
+      <img src="/logo.svg" alt="PadBridge Logo">
+      <strong style="font-size:18px">PadBridge</strong>
+    </div>
     <img class="qr" src="/qr?data=__ENCODED_URL__" alt="Connect QR">
     <div class="url">__RAW_URL__</div>
-    <button onclick="prealloc()">Pre-plug All DS4 Slots</button>
+    <button style="margin-top:12px;width:100%" onclick="prealloc()">Keep 8 DS4 Slots Plugged In</button>
+    <div class="sub" style="margin-top:6px">Prevents emulators from losing slots when a phone locks or disconnects.</div>
   </div>
-  <div class="card">
-    <h1>Controllers (<span id="count">0</span> / __MAX_PLAYERS__)</h1>
-    <div style="font-size:13px;color:#8b949e">DS4 mode supports 8+ controllers simultaneously in Switch emulators &amp; SDL games. Xbox 360 is capped at 4 by Windows XInput.</div>
-    <div id="slots" class="grid"></div>
+  <div class="stack">
+    <div class="card">
+      <h1>Quick Layout Switcher <span class="badge" id="activeRoom">Full Pad</span></h1>
+      <div class="sub">Push a layout &amp; label style live to all phones (and set the default for new players).</div>
+      <div class="row" id="glyphBtns">
+        <button data-g="nintendo">Nintendo</button>
+        <button data-g="xbox">Xbox</button>
+        <button data-g="ps">PlayStation</button>
+      </div>
+      <div class="row" id="quickPresets"></div>
+      <div id="msg"></div>
+    </div>
+    <div class="card">
+      <h1>Controllers (<span id="count">0</span> / __MAX_PLAYERS__)</h1>
+      <div class="row" id="driverBtns" style="margin-top:4px;margin-bottom:6px">
+        <button data-d="ds4">DS4 (8P+ Emulators)</button>
+        <button data-d="x360">Xbox 360 (4P PC Games)</button>
+        <button data-d="auto">Auto (1-4 Xbox, 5-8 DS4)</button>
+      </div>
+      <div id="slots" class="grid"></div>
+    </div>
   </div>
 </div>
 <script>
+const BUILTIN = __BUILTIN_JSON__;
+let selectedGlyphs = "nintendo";
+let selectedDriver = "ds4";
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function note(text) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, 2400);
+}
+function renderGlyphBtns() {
+  document.querySelectorAll('#glyphBtns button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.g === selectedGlyphs);
+  });
+}
+function renderDriverBtns() {
+  document.querySelectorAll('#driverBtns button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.d === selectedDriver);
+  });
+}
+
+document.querySelectorAll('#glyphBtns button').forEach(btn => {
+  btn.onclick = () => { selectedGlyphs = btn.dataset.g; renderGlyphBtns(); };
+});
+document.querySelectorAll('#driverBtns button').forEach(btn => {
+  btn.onclick = async () => {
+    selectedDriver = btn.dataset.d;
+    renderDriverBtns();
+    const res = await fetch('/api/driver-mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: selectedDriver })
+    });
+    if (res.ok) {
+      note('Virtual controller driver set to ' + selectedDriver.toUpperCase());
+      refresh();
+    }
+  };
+});
+
+async function pushLayout(key, label) {
+  const res = await fetch('/api/room-layout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, glyphs: selectedGlyphs, label })
+  });
+  if (res.ok) {
+    note('Pushed "' + label + '" (' + selectedGlyphs.toUpperCase() + ') to all phones');
+    refresh();
+  }
+}
+
+async function kickPlayer(slotNum) {
+  await fetch('/api/kick', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slot: slotNum })
+  });
+  note('Cleared Player ' + slotNum);
+  refresh();
+}
+
+async function deletePreset(name) {
+  if (!confirm('Delete PC preset "' + name + '"?')) return;
+  await fetch('/api/layouts?name=' + encodeURIComponent(name), { method: 'DELETE' });
+  refresh();
+}
+
 async function refresh() {
   const res = await fetch('/api/status');
   const data = await res.json();
+  const room = data.room || {};
+
+  if (!document.activeElement || !document.activeElement.dataset.g) {
+    if (room.glyphs) selectedGlyphs = room.glyphs;
+    renderGlyphBtns();
+  }
+  if (data.driver_mode) {
+    selectedDriver = data.driver_mode;
+    renderDriverBtns();
+  }
+  document.getElementById('activeRoom').textContent = (room.label || 'Full Pad') + ' · ' + (room.glyphs || 'nintendo');
+
   document.getElementById('count').textContent = data.slots.filter(s => s.connected).length;
-  document.getElementById('slots').innerHTML = data.slots.map(s => `
+  const slotsEl = document.getElementById('slots');
+  slotsEl.innerHTML = data.slots.map(s => `
     <div class="slot ${s.connected ? 'on' : ''} ${s.plugged ? 'plugged' : ''}">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong>Player ${s.slot}</strong>
-        <span class="badge">${s.mode || 'free'}</span>
+        <strong>P${s.slot}</strong>
+        <span class="badge">${esc(s.mode || 'free')}</span>
       </div>
-      <div style="font-size:12px;color:#8b949e;margin-top:6px">
-        ${s.connected ? (s.name || 'Phone Connected') : (s.plugged ? 'Virtual Pad Ready' : 'Empty Slot')}
+      <div class="slot-foot">
+        <span>${s.connected ? esc(s.name || 'Connected') : (s.plugged ? 'Ready' : 'Empty')}</span>
+        ${s.connected ? `<button class="kick" data-kick="${s.slot}">Kick</button>` : ''}
       </div>
     </div>`).join('');
+  slotsEl.querySelectorAll('button.kick').forEach(b => {
+    b.onclick = () => kickPlayer(parseInt(b.dataset.kick, 10));
+  });
+
+  const pcNames = data.preset_names || [];
+  const qp = document.getElementById('quickPresets');
+  const parts = [];
+  for (const name of pcNames) {
+    const key = 'pc:' + name;
+    const cls = room.key === key ? 'active' : '';
+    parts.push(`<span class="preset-item">
+      <button class="push-btn ${cls}" data-key="${esc(key)}" data-label="${esc(name)}">★ ${esc(name)}</button>
+      <button class="del" data-del="${esc(name)}" title="Delete PC preset">✕</button>
+    </span>`);
+  }
+  for (const [key, label] of BUILTIN) {
+    const cls = room.key === key ? 'active' : '';
+    parts.push(`<button class="push-btn ${cls}" data-key="${esc(key)}" data-label="${esc(label)}">${esc(label)}</button>`);
+  }
+  qp.innerHTML = parts.join('');
+  qp.querySelectorAll('.push-btn').forEach(b => {
+    b.onclick = () => pushLayout(b.dataset.key, b.dataset.label);
+  });
+  qp.querySelectorAll('button.del').forEach(b => {
+    b.onclick = () => deletePreset(b.dataset.del);
+  });
 }
+
 async function prealloc() {
   await fetch('/api/preallocate', { method: 'POST' });
+  note('All DS4 slots plugged in and ready');
   refresh();
 }
+renderGlyphBtns();
+renderDriverBtns();
 refresh();
-setInterval(refresh, 1000);
+setInterval(refresh, 1500);
 </script></body></html>"""
 
 
 def make_app(manager: SlotManager, pair_url: str):
     app = web.Application()
+    connected_ws = set()
+    room_state = {
+        "pushed": False,
+        "key": "builtin:full",
+        "glyphs": "nintendo",
+        "label": "Full Pad",
+        "controls": None,
+    }
+
+    async def broadcast(payload: dict):
+        for client in list(connected_ws):
+            if client.closed:
+                connected_ws.discard(client)
+                continue
+            try:
+                await client.send_json(payload)
+            except Exception:
+                connected_ws.discard(client)
+
+    async def broadcast_presets():
+        await broadcast({"t": "presets", "presets": load_pc_presets()})
 
     async def index(_request):
         return web.FileResponse(BASE_DIR / "index.html")
+
+    async def logo_svg(_request):
+        return web.Response(text=LOGO_SVG, content_type="image/svg+xml")
+
+    async def icon_png(_request):
+        return web.Response(body=ICON_PNG_BYTES, content_type="image/png")
+
+    async def manifest_json(_request):
+        return web.json_response(
+            {
+                "name": "PadBridge",
+                "short_name": "PadBridge",
+                "start_url": "/",
+                "display": "standalone",
+                "background_color": "#0b0f14",
+                "theme_color": "#0b0f14",
+                "icons": [
+                    {"src": "/icon.png", "sizes": "180x180", "type": "image/png"},
+                    {"src": "/logo.svg", "sizes": "any", "type": "image/svg+xml"},
+                ],
+            }
+        )
 
     async def host_page(_request):
         html = (
             HOST_HTML.replace("__RAW_URL__", pair_url)
             .replace("__ENCODED_URL__", quote(pair_url, safe=""))
             .replace("__MAX_PLAYERS__", str(manager.max_players))
+            .replace("__BUILTIN_JSON__", json.dumps(BUILTIN_META))
         )
         return web.Response(text=html, content_type="text/html")
 
@@ -323,15 +719,147 @@ def make_app(manager: SlotManager, pair_url: str):
         return web.Response(body=svg_bytes, content_type="image/svg+xml")
 
     async def api_status(_request):
-        return web.json_response({"max_players": manager.max_players, "slots": manager.status_payload()})
+        presets = load_pc_presets()
+        return web.json_response(
+            {
+                "max_players": manager.max_players,
+                "driver_mode": manager.driver_mode,
+                "slots": manager.status_payload(),
+                "preset_names": sorted(presets.keys(), key=str.lower),
+                "room": {
+                    "pushed": room_state["pushed"],
+                    "key": room_state["key"],
+                    "glyphs": room_state["glyphs"],
+                    "label": room_state["label"],
+                },
+            }
+        )
+
+    async def api_driver_mode(request):
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
+        mode = body.get("mode", "ds4")
+        if mode not in ("ds4", "x360", "auto"):
+            return web.json_response({"ok": False, "error": "Invalid driver mode"}, status=400)
+
+        updated = manager.set_driver_mode(mode)
+        print(f"[*] Virtual controller driver switched to: {mode.upper()}")
+        for idx, entry in updated:
+            try:
+                await entry["ws"].send_json(
+                    {
+                        "t": "assigned",
+                        "slot": idx,
+                        "mode": entry["mode"],
+                        "max_players": manager.max_players,
+                        "fallback": False,
+                    }
+                )
+            except Exception:
+                pass
+        return web.json_response({"ok": True, "driver_mode": manager.driver_mode})
+
+    async def api_get_layouts(_request):
+        return web.json_response({"presets": load_pc_presets()})
+
+    async def api_save_layout(request):
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
+        name = str(body.get("name", "")).strip()[:40]
+        controls = body.get("controls")
+        if not name:
+            return web.json_response({"ok": False, "error": "Preset name is required"}, status=400)
+        if not isinstance(controls, list) or not controls:
+            return web.json_response({"ok": False, "error": "Controls list cannot be empty"}, status=400)
+
+        presets = load_pc_presets()
+        presets[name] = controls
+        save_pc_presets(presets)
+        print(f"[*] Saved PC preset: {name} ({len(controls)} controls)")
+        await broadcast_presets()
+        return web.json_response({"ok": True, "name": name, "presets": presets})
+
+    async def api_delete_layout(request):
+        name = request.query.get("name", "").strip()
+        presets = load_pc_presets()
+        if name not in presets:
+            return web.json_response({"ok": False, "error": "Preset not found"}, status=404)
+        del presets[name]
+        save_pc_presets(presets)
+        print(f"[*] Deleted PC preset: {name}")
+        await broadcast_presets()
+        return web.json_response({"ok": True, "presets": presets})
+
+    async def api_set_room_layout(request):
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
+        key = str(body.get("key", "builtin:full"))
+        glyphs = body.get("glyphs", room_state["glyphs"])
+        if glyphs not in ("nintendo", "xbox", "ps"):
+            glyphs = "nintendo"
+
+        controls = body.get("controls")
+        if key in BUILTIN_LABELS:
+            label = BUILTIN_LABELS[key]
+            controls = None
+        elif key.startswith("pc:"):
+            label = key[3:]
+            controls = None
+        else:
+            key = "local:custom"
+            label = str(body.get("label", "Custom Layout")).strip()[:40] or "Custom Layout"
+            if not isinstance(controls, list) or not controls:
+                return web.json_response({"ok": False, "error": "Missing custom controls"}, status=400)
+
+        room_state.update(
+            {
+                "pushed": True,
+                "key": key,
+                "glyphs": glyphs,
+                "label": label,
+                "controls": controls,
+            }
+        )
+        print(f"[*] Room layout pushed: {label} ({glyphs})")
+        await broadcast({"t": "room_layout", "initial": False, **room_state})
+        return web.json_response({"ok": True, "room": {k: room_state[k] for k in ("pushed", "key", "glyphs", "label")}})
+
+    async def api_kick(request):
+        try:
+            body = await request.json()
+            slot_idx = int(body.get("slot")) - 1
+        except Exception:
+            return web.json_response({"ok": False, "error": "Invalid slot"}, status=400)
+
+        entry = manager.slots.get(slot_idx)
+        if entry and entry["ws"] is not None:
+            old_ws = entry["ws"]
+            manager.detach(slot_idx, old_ws)
+            try:
+                await old_ws.close()
+            except Exception:
+                pass
+            print(f"[x] Kicked Player {slot_idx + 1}")
+        return web.json_response({"ok": True})
 
     async def api_preallocate(_request):
+        manager.driver_mode = "ds4"
         for i in range(manager.max_players):
             if i not in manager.slots:
                 manager.slots[i] = {
                     "pad": vg.VDS4Gamepad(),
                     "mode": "ds4",
                     "ws": None,
+                    "cid": "",
                     "persistent": True,
                     "name": "",
                 }
@@ -340,10 +868,13 @@ def make_app(manager: SlotManager, pair_url: str):
         return web.json_response({"ok": True})
 
     async def ws_handler(request):
-        ws = web.WebSocketResponse(heartbeat=15)
+        ws = web.WebSocketResponse(heartbeat=4)
         await ws.prepare(request)
+        connected_ws.add(ws)
         assigned_slot = None
         try:
+            await ws.send_json({"t": "presets", "presets": load_pc_presets()})
+            await ws.send_json({"t": "room_layout", "initial": True, **room_state})
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     continue
@@ -359,10 +890,22 @@ def make_app(manager: SlotManager, pair_url: str):
                     if assigned_slot is not None:
                         manager.detach(assigned_slot, ws)
                         assigned_slot = None
+
                     req_slot = data.get("slot")
-                    req_mode = data.get("mode", "ds4")
                     name = str(data.get("name", ""))[:24]
-                    slot_idx, actual_mode, fallback = manager.attach(ws, req_mode, req_slot, name)
+                    cid = str(data.get("cid", ""))[:48]
+
+                    old_idx, old_ws = manager.find_by_cid(cid, exclude_ws=ws)
+                    if old_ws is not None:
+                        manager.detach(old_idx, old_ws)
+                        try:
+                            await old_ws.close()
+                        except Exception:
+                            pass
+                        if req_slot is None:
+                            req_slot = old_idx
+
+                    slot_idx, actual_mode, fallback = manager.attach(ws, req_slot, name, cid)
                     if slot_idx is None:
                         await ws.send_json({"t": "err", "msg": "All controller slots are full"})
                     else:
@@ -378,15 +921,25 @@ def make_app(manager: SlotManager, pair_url: str):
                             }
                         )
         finally:
+            connected_ws.discard(ws)
             if assigned_slot is not None:
                 print(f"[-] Player {assigned_slot + 1} disconnected")
                 manager.detach(assigned_slot, ws)
         return ws
 
     app.router.add_get("/", index)
+    app.router.add_get("/logo.svg", logo_svg)
+    app.router.add_get("/icon.png", icon_png)
+    app.router.add_get("/manifest.json", manifest_json)
     app.router.add_get("/host", host_page)
     app.router.add_get("/qr", qr_svg)
     app.router.add_get("/api/status", api_status)
+    app.router.add_post("/api/driver-mode", api_driver_mode)
+    app.router.add_get("/api/layouts", api_get_layouts)
+    app.router.add_post("/api/layouts", api_save_layout)
+    app.router.add_delete("/api/layouts", api_delete_layout)
+    app.router.add_post("/api/room-layout", api_set_room_layout)
+    app.router.add_post("/api/kick", api_kick)
     app.router.add_post("/api/preallocate", api_preallocate)
     app.router.add_get("/ws", ws_handler)
     return app
@@ -407,6 +960,7 @@ def main():
     print("\n=== PadBridge Running ===")
     print(f"Phone URL:      {pair_url}")
     print(f"PC Host Screen: http://localhost:{args.port}/host")
+    print(f"Saved Presets:  {len(load_pc_presets())} loaded from {LAYOUTS_FILE.name}")
     print(f"Max Players:    {args.max_players} (Pre-allocated DS4: {args.preallocate})\n")
 
     qr = qrcode.QRCode(border=1)

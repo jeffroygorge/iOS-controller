@@ -1,421 +1,1623 @@
-import argparse
-import asyncio
-import json
-import socket
-from pathlib import Path
-from urllib.parse import quote
-
-import qrcode
-import qrcode.image.svg
-import vgamepad as vg
-from aiohttp import WSMsgType, web
-
-BASE_DIR = Path(__file__).resolve().parent
-MAX_X360 = 4
-
-X360_BUTTONS = {
-    "a": vg.XUSB_BUTTON.XUSB_GAMEPAD_A,
-    "b": vg.XUSB_BUTTON.XUSB_GAMEPAD_B,
-    "x": vg.XUSB_BUTTON.XUSB_GAMEPAD_X,
-    "y": vg.XUSB_BUTTON.XUSB_GAMEPAD_Y,
-    "lb": vg.XUSB_BUTTON.XUSB_GAMEPAD_LEFT_SHOULDER,
-    "rb": vg.XUSB_BUTTON.XUSB_GAMEPAD_RIGHT_SHOULDER,
-    "start": vg.XUSB_BUTTON.XUSB_GAMEPAD_START,
-    "back": vg.XUSB_BUTTON.XUSB_GAMEPAD_BACK,
-    "guide": vg.XUSB_BUTTON.XUSB_GAMEPAD_GUIDE,
-    "l3": vg.XUSB_BUTTON.XUSB_GAMEPAD_LEFT_THUMB,
-    "r3": vg.XUSB_BUTTON.XUSB_GAMEPAD_RIGHT_THUMB,
-    "up": vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_UP,
-    "down": vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_DOWN,
-    "left": vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_LEFT,
-    "right": vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_RIGHT,
-}
-
-DS4_BUTTONS = {
-    "a": vg.DS4_BUTTONS.DS4_BUTTON_CROSS,
-    "b": vg.DS4_BUTTONS.DS4_BUTTON_CIRCLE,
-    "x": vg.DS4_BUTTONS.DS4_BUTTON_SQUARE,
-    "y": vg.DS4_BUTTONS.DS4_BUTTON_TRIANGLE,
-    "lb": vg.DS4_BUTTONS.DS4_BUTTON_SHOULDER_LEFT,
-    "rb": vg.DS4_BUTTONS.DS4_BUTTON_SHOULDER_RIGHT,
-    "start": vg.DS4_BUTTONS.DS4_BUTTON_OPTIONS,
-    "back": vg.DS4_BUTTONS.DS4_BUTTON_SHARE,
-    "l3": vg.DS4_BUTTONS.DS4_BUTTON_THUMB_LEFT,
-    "r3": vg.DS4_BUTTONS.DS4_BUTTON_THUMB_RIGHT,
-}
-
-DS4_SPECIAL = {
-    "guide": vg.DS4_SPECIAL_BUTTONS.DS4_SPECIAL_BUTTON_PS,
-    "touchpad": vg.DS4_SPECIAL_BUTTONS.DS4_SPECIAL_BUTTON_TOUCHPAD,
-}
-
-DS4_DPAD_LOOKUP = {
-    (0, 1): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NORTH,
-    (1, 1): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NORTHEAST,
-    (1, 0): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_EAST,
-    (1, -1): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_SOUTHEAST,
-    (0, -1): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_SOUTH,
-    (-1, -1): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_SOUTHWEST,
-    (-1, 0): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_WEST,
-    (-1, 1): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NORTHWEST,
-    (0, 0): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NONE,
-}
-
-
-def clamp(v, lo, hi):
-    try:
-        v = float(v)
-    except (TypeError, ValueError):
-        return 0.0
-    return max(lo, min(hi, v))
-
-
-def get_lan_ip():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(("8.8.8.8", 80))
-        return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        s.close()
-
-
-class SlotManager:
-    def __init__(self, max_players=8, preallocate=0):
-        self.max_players = max_players
-        self.slots = {}
-        for i in range(min(preallocate, max_players)):
-            self.slots[i] = {
-                "pad": vg.VDS4Gamepad(),
-                "mode": "ds4",
-                "ws": None,
-                "persistent": True,
-                "name": "",
-            }
-
-    def x360_count(self):
-        return sum(1 for entry in self.slots.values() if entry["mode"] == "x360")
-
-    def _create_pad(self, mode):
-        return vg.VDS4Gamepad() if mode == "ds4" else vg.VX360Gamepad()
-
-    def attach(self, ws, requested_mode="ds4", requested_slot=None, name=""):
-        requested_mode = requested_mode if requested_mode in ("ds4", "x360", "auto") else "ds4"
-
-        # Build slot candidate list
-        candidates = []
-        if isinstance(requested_slot, int) and 0 <= requested_slot < self.max_players:
-            candidates.append(requested_slot)
-        candidates.extend(i for i in range(self.max_players) if i not in candidates)
-
-        chosen = None
-        for idx in candidates:
-            entry = self.slots.get(idx)
-            if entry is None or entry["ws"] is None:
-                chosen = idx
-                break
-
-        if chosen is None:
-            return None, None, False
-
-        existing = self.slots.get(chosen)
-        fallback = False
-
-        # Determine actual mode (enforce 4-pad XInput ceiling)
-        if requested_mode == "auto":
-            target_mode = "x360" if self.x360_count() < MAX_X360 else "ds4"
-        elif requested_mode == "x360":
-            current_is_x360 = existing is not None and existing["mode"] == "x360"
-            if self.x360_count() < MAX_X360 or current_is_x360:
-                target_mode = "x360"
-            else:
-                target_mode = "ds4"
-                fallback = True
-        else:
-            target_mode = "ds4"
-
-        if existing is not None:
-            # Reuse pre-allocated pad if mode matches; otherwise swap device
-            if existing["mode"] != target_mode:
-                existing["pad"].reset()
-                existing["pad"].update()
-                del existing["pad"]
-                existing["pad"] = self._create_pad(target_mode)
-                existing["mode"] = target_mode
-            existing["ws"] = ws
-            existing["name"] = name
-            entry = existing
-        else:
-            entry = {
-                "pad": self._create_pad(target_mode),
-                "mode": target_mode,
-                "ws": ws,
-                "persistent": False,
-                "name": name,
-            }
-            self.slots[chosen] = entry
-
-        entry["pad"].reset()
-        entry["pad"].update()
-        return chosen, entry["mode"], fallback
-
-    def detach(self, slot_idx, ws):
-        entry = self.slots.get(slot_idx)
-        if not entry or entry["ws"] is not ws:
-            return
-        entry["pad"].reset()
-        entry["pad"].update()
-        entry["ws"] = None
-        entry["name"] = ""
-        if not entry["persistent"]:
-            del self.slots[slot_idx]
-
-    def apply_state(self, slot_idx, msg):
-        entry = self.slots.get(slot_idx)
-        if not entry:
-            return
-        pad = entry["pad"]
-        mode = entry["mode"]
-
-        buttons = set(msg.get("b", []))
-        axes = msg.get("a", [0, 0, 0, 0, 0, 0])
-        if len(axes) < 6:
-            axes = list(axes) + [0.0] * (6 - len(axes))
-
-        lx = clamp(axes[0], -1.0, 1.0)
-        ly = clamp(axes[1], -1.0, 1.0)
-        rx = clamp(axes[2], -1.0, 1.0)
-        ry = clamp(axes[3], -1.0, 1.0)
-        lt = clamp(axes[4], 0.0, 1.0)
-        rt = clamp(axes[5], 0.0, 1.0)
-
-        if "lt" in buttons:
-            lt = 1.0
-        if "rt" in buttons:
-            rt = 1.0
-
-        pad.reset()
-        pad.left_joystick_float(x_value_float=lx, y_value_float=ly)
-        pad.right_joystick_float(x_value_float=rx, y_value_float=ry)
-        pad.left_trigger_float(value_float=lt)
-        pad.right_trigger_float(value_float=rt)
-
-        if mode == "ds4":
-            for b in buttons:
-                if b in DS4_BUTTONS:
-                    pad.press_button(DS4_BUTTONS[b])
-                elif b in DS4_SPECIAL:
-                    pad.press_special_button(DS4_SPECIAL[b])
-            if lt > 0.1:
-                pad.press_button(vg.DS4_BUTTONS.DS4_BUTTON_TRIGGER_LEFT)
-            if rt > 0.1:
-                pad.press_button(vg.DS4_BUTTONS.DS4_BUTTON_TRIGGER_RIGHT)
-
-            dx = (1 if "right" in buttons else 0) - (1 if "left" in buttons else 0)
-            dy = (1 if "up" in buttons else 0) - (1 if "down" in buttons else 0)
-            pad.directional_pad(DS4_DPAD_LOOKUP[(dx, dy)])
-        else:
-            for b in buttons:
-                if b in X360_BUTTONS:
-                    pad.press_button(X360_BUTTONS[b])
-
-        pad.update()
-
-    def status_payload(self):
-        out = []
-        for i in range(self.max_players):
-            e = self.slots.get(i)
-            out.append(
-                {
-                    "slot": i + 1,
-                    "connected": bool(e and e["ws"] is not None),
-                    "plugged": e is not None,
-                    "persistent": bool(e and e["persistent"]),
-                    "mode": e["mode"] if e else None,
-                    "name": e["name"] if e else "",
-                }
-            )
-        return out
-
-
-HOST_HTML = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>PadBridge Host</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="PadBridge" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#0b0f14" />
+<link rel="icon" type="image/svg+xml" href="/logo.svg" />
+<link rel="apple-touch-icon" sizes="180x180" href="/icon.png" />
+<link rel="manifest" href="/manifest.json" />
+<title>PadBridge</title>
 <style>
-  body { margin:0; padding:28px; background:#0d1117; color:#e6edf3; font-family:system-ui,sans-serif; }
-  .wrap { max-width:920px; margin:0 auto; display:grid; grid-template-columns:280px 1fr; gap:24px; align-items:start; }
-  .card { background:#161b22; border:1px solid #30363d; border-radius:14px; padding:18px; }
-  h1 { margin:0 0 8px; font-size:22px; }
-  .url { font-family:monospace; font-size:13px; color:#58a6ff; word-break:break-all; }
-  .qr { width:240px; height:240px; border-radius:10px; background:#fff; display:block; margin:12px auto; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-top:12px; }
-  .slot { padding:12px; border-radius:10px; border:1px solid #30363d; background:#0d1117; }
-  .slot.on { border-color:#2ea043; background:#0f2417; }
-  .slot.plugged:not(.on) { border-color:#9e6a03; }
-  .badge { font-size:11px; padding:2px 7px; border-radius:99px; background:#30363d; text-transform:uppercase; }
-  .on .badge { background:#238636; }
-  button { margin-top:10px; padding:8px 12px; border-radius:8px; border:1px solid #30363d; background:#21262d; color:#e6edf3; cursor:pointer; }
-  button:hover { background:#30363d; }
-</style></head><body>
-<div class="wrap">
-  <div class="card" style="text-align:center">
-    <h1>Scan to Play</h1>
-    <img class="qr" src="/qr?data=__ENCODED_URL__" alt="Connect QR">
-    <div class="url">__RAW_URL__</div>
-    <button onclick="prealloc()">Pre-plug All DS4 Slots</button>
-  </div>
-  <div class="card">
-    <h1>Controllers (<span id="count">0</span> / __MAX_PLAYERS__)</h1>
-    <div style="font-size:13px;color:#8b949e">DS4 mode supports 8+ controllers simultaneously in Switch emulators &amp; SDL games. Xbox 360 is capped at 4 by Windows XInput.</div>
-    <div id="slots" class="grid"></div>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+    background: #0b0f14; color: #e6edf3; font-family: system-ui, -apple-system, sans-serif;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  /* Canvas respects iPhone notch / Dynamic Island & home bar for balanced alignment */
+  #canvas {
+    position: fixed;
+    top: env(safe-area-inset-top, 0px);
+    right: env(safe-area-inset-right, 0px);
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: env(safe-area-inset-left, 0px);
+    overflow: hidden;
+    background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  #canvas.edit-grid {
+    background-image:
+      linear-gradient(to right, rgba(88,166,255,.09) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(88,166,255,.09) 1px, transparent 1px);
+    background-size: 2% 2%;
+  }
+
+  /* Crisp Play Mode Menu Pill (no backdrop-filter blur -> zero iOS portrait blur bug) */
+  #menuPill {
+    position: fixed; top: max(8px, calc(env(safe-area-inset-top, 0px) + 6px));
+    left: 50%; transform: translateX(-50%);
+    z-index: 30; display: flex; align-items: center; gap: 7px;
+    min-height: 36px; padding: 6px 14px; border-radius: 999px;
+    background: rgba(20, 26, 35, 0.90);
+    border: 1px solid rgba(255,255,255,.18); color: #e6edf3;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0,0,0,.4);
+  }
+  #menuPill.hidden { display: none; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #f85149; flex-shrink: 0; }
+  .dot.ok { background: #3fb950; }
+
+  /* Toast */
+  #toast {
+    position: fixed; top: max(54px, calc(env(safe-area-inset-top, 0px) + 50px));
+    left: 50%; transform: translateX(-50%);
+    z-index: 70; background: #1f6feb; color: #fff;
+    padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    opacity: 0; pointer-events: none; transition: opacity 0.18s ease; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  button, select {
+    background: #212833; color: #e6edf3; border: 1px solid #38414e;
+    border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 600;
+    white-space: nowrap; cursor: pointer;
+  }
+  button.pill { border-radius: 999px; }
+  button.primary { background: #1f6feb; border-color: #388bfd; }
+  button.success { background: #238636; border-color: #2ea043; }
+  button.warn { background: #9e6a03; border-color: #d29922; }
+  button.danger { background: #b62324; border-color: #f85149; }
+
+  /* Play Mode Essentials Drawer */
+  #menuModal, #qrModal {
+    position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 60;
+    display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  #menuModal.visible, #qrModal.visible { display: flex; }
+  #menuCard, #qrCard {
+    background: #161b22; border: 1px solid #30363d; border-radius: 16px;
+    padding: 16px; width: min(390px, 94vw); max-height: 92dvh; overflow-y: auto;
+  }
+  .modal-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #262c36;
+  }
+  .brand-line { display: flex; align-items: center; gap: 8px; }
+  .brand-line img { width: 26px; height: 26px; border-radius: 6px; }
+  .status-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+  .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.span2 { grid-column: span 2; }
+  .field label { font-size: 11px; color: #8b949e; font-weight: 600; }
+  .field select { width: 100%; padding: 8px 10px; }
+  .action-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .action-row button { padding: 9px 6px; font-size: 12px; }
+
+  /* Minimal Edit Mode Corner Bars */
+  .edit-corner {
+    position: fixed; z-index: 40; display: none; align-items: center; gap: 6px;
+  }
+  .edit-corner.visible { display: flex; }
+  .edit-corner.top { top: max(8px, calc(env(safe-area-inset-top, 0px) + 4px)); }
+  .edit-corner.bottom { bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) + 4px)); }
+  #editCornerL { left: max(8px, calc(env(safe-area-inset-left, 0px) + 4px)); }
+  #editCornerR { right: max(8px, calc(env(safe-area-inset-right, 0px) + 4px)); }
+  .edit-corner button {
+    border-radius: 999px; padding: 7px 12px;
+    background: #161b22; box-shadow: 0 4px 14px rgba(0,0,0,.5);
+  }
+  .edit-corner button.primary { background: #1f6feb; }
+  .edit-corner button.success { background: #238636; }
+  .edit-corner button.warn { background: #9e6a03; }
+  .edit-corner button.danger { background: #b62324; }
+
+  /* + Add Popover */
+  #addMenu {
+    position: fixed; z-index: 45; display: none; flex-direction: column; gap: 6px;
+    left: max(8px, calc(env(safe-area-inset-left, 0px) + 4px));
+    background: #161b22; border: 1px solid #38414e; border-radius: 14px;
+    padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.6); min-width: 136px;
+  }
+  #addMenu.visible { display: flex; }
+  #addMenu.top { top: max(50px, calc(env(safe-area-inset-top, 0px) + 48px)); }
+  #addMenu.bottom { bottom: max(50px, calc(env(safe-area-inset-bottom, 0px) + 48px)); }
+  #addMenu button { text-align: left; }
+
+  /* Smart Opposite-Side Inspector */
+  #inspector {
+    position: fixed; top: 50%; transform: translateY(-50%); z-index: 42;
+    display: none; flex-direction: column; gap: 8px;
+    width: min(264px, 48vw); max-height: 76dvh; overflow-y: auto;
+    background: #151b24; border: 1px solid #d29922; border-radius: 14px; padding: 10px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.65);
+  }
+  #inspector.visible { display: flex; }
+  #inspector.dock-left { left: max(10px, calc(env(safe-area-inset-left, 0px) + 6px)); right: auto; }
+  #inspector.dock-right { right: max(10px, calc(env(safe-area-inset-right, 0px) + 6px)); left: auto; }
+  .insp-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: #f0b775; }
+  .insp-head button { padding: 3px 8px; font-size: 11px; }
+  .insp-row { display: flex; gap: 6px; align-items: center; }
+  .insp-row > * { flex: 1; min-width: 0; }
+  #inspector input[type="text"] {
+    background: #0d1117; color: #e6edf3; border: 1px solid #38414e;
+    border-radius: 8px; padding: 6px 8px; font-size: 12px; width: 100%;
+  }
+  .slider-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8b949e; }
+  .slider-row span.lbl { width: 26px; font-weight: 700; color: #e6edf3; }
+  .slider-row input[type="range"] { flex: 1; accent-color: #f0883e; margin: 0; }
+  .slider-row span.val { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  .swatches { display: flex; gap: 6px; justify-content: space-between; align-items: center; }
+  .swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; padding: 0; flex: 0 0 auto; }
+  .swatch.picked { border-color: #fff; transform: scale(1.1); }
+
+  /* Controls */
+  .ctrl {
+    position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: 800; font-size: clamp(12px, 2.5vw, 18px); letter-spacing: 0.4px; line-height: 1.05;
+    background: rgba(33, 40, 51, 0.88); border: 2px solid var(--accent, #58a6ff);
+    color: #f0f6fc; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.4);
+    transition: transform 0.04s ease, background 0.04s ease;
+    text-align: center;
+  }
+  .ctrl.shape-circle { border-radius: 50%; }
+  .ctrl.shape-pill { border-radius: 999px; }
+  .ctrl.shape-rect { border-radius: 14px; }
+  .ctrl.shape-tile {
+    border-radius: 0; border-width: 1px;
+    background: rgba(24, 30, 39, 0.90);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
+  }
+  .ctrl.active {
+    background: var(--accent, #58a6ff); color: #0b0f14;
+    transform: scale(0.95); box-shadow: 0 0 18px var(--accent, #58a6ff);
+  }
+  .ctrl.shape-tile.active {
+    transform: none; box-shadow: inset 0 0 28px rgba(0,0,0,.22);
+  }
+  .ctrl.editing { outline: 2px dashed rgba(240,136,62,.65); outline-offset: 2px; }
+  .ctrl.shape-tile.editing { outline-offset: -3px; }
+  .ctrl.selected { outline: 2px solid #f0883e; box-shadow: 0 0 0 4px rgba(240,136,62,.28); z-index: 15; }
+  .ctrl.shape-tile.selected { outline-offset: -2px; box-shadow: inset 0 0 0 3px rgba(240,136,62,.55); }
+
+  .latch-badge {
+    position: absolute; top: 5px; right: 7px; font-size: 9px; font-weight: 700;
+    opacity: 0.72; pointer-events: none;
+  }
+  .edit-sub {
+    display: none; font-size: 9px; font-weight: 600; opacity: 0.84;
+    color: #f0b775; margin-top: 3px; letter-spacing: 0; pointer-events: none;
+  }
+  .ctrl.editing .edit-sub { display: block; }
+
+  .resize-handle {
+    position: absolute; right: 2px; bottom: 2px; width: 28px; height: 28px;
+    background: #f0883e; color: #0b0f14; border: 2px solid #0b0f14; border-radius: 8px;
+    display: none; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 900; line-height: 1; z-index: 8;
+    box-shadow: 0 2px 8px rgba(0,0,0,.5);
+  }
+  .ctrl.selected .resize-handle { display: flex; }
+
+  /* Fixed Analog Stick */
+  .ctrl.kind-stick.shape-circle { border-radius: 50%; background: rgba(22, 27, 34, 0.78); }
+  .stick-ring {
+    position: absolute; inset: 14%; border-radius: 50%;
+    border: 1px dashed rgba(255,255,255,.18); pointer-events: none;
+  }
+  .stick-knob {
+    width: 46%; height: 46%; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 35% 35%, #6e7681, #2d333b);
+    border: 2px solid var(--accent, #58a6ff);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: #e6edf3; will-change: transform;
+  }
+
+  /* Floating Stick Zone */
+  .ctrl.kind-stick.stick-float { background: rgba(18, 24, 32, 0.82); overflow: hidden; }
+  .float-base {
+    position: absolute; left: 50%; top: 50%; width: 108px; height: 108px;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    border: 2px dashed rgba(255,255,255,.22);
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none; opacity: 0.55; transition: opacity 0.08s ease;
+  }
+  .float-base.engaged {
+    opacity: 1; border-style: solid; border-color: var(--accent, #58a6ff);
+    background: rgba(11, 15, 20, 0.48);
+  }
+  .float-base .stick-knob { width: 48%; height: 48%; }
+  .ctrl.stick-float .edit-sub { position: absolute; top: 8px; }
+
+  /* 8-Way D-Pad */
+  .ctrl.kind-dpad { border-radius: 22%; background: rgba(22, 27, 34, 0.78); }
+  .dpad-arm {
+    position: absolute; background: #2d333b; border-radius: 6px; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; font-size: 11px; color: #8b949e;
+  }
+  .dpad-u { top: 8%; left: 34%; width: 32%; height: 30%; }
+  .dpad-d { bottom: 8%; left: 34%; width: 32%; height: 30%; }
+  .dpad-l { left: 8%; top: 34%; width: 30%; height: 32%; }
+  .dpad-r { right: 8%; top: 34%; width: 30%; height: 32%; }
+  .dpad-arm.lit { background: var(--accent, #58a6ff); color: #0b0f14; }
+
+  /* QR Modal */
+  #qrCard { text-align: center; width: min(360px, 94vw); }
+  #qrImg { width: 220px; height: 220px; background: #fff; border-radius: 10px; margin: 10px auto; display: block; }
+  #qrUrlText { font-size: 11px; color: #8b949e; word-break: break-all; max-height: 54px; overflow: auto; margin: 8px 0; }
+</style>
+</head>
+<body>
+
+<div id="canvas"></div>
+<div id="toast"></div>
+
+<!-- Crisp Play Mode Menu Pill -->
+<button id="menuPill">
+  <span id="pillDot" class="dot"></span>
+  <span id="pillText">Connecting</span>
+  <span style="opacity:.75">☰</span>
+</button>
+
+<!-- Essentials-Only Phone Menu -->
+<div id="menuModal">
+  <div id="menuCard">
+    <div class="modal-head">
+      <div class="brand-line">
+        <img src="/logo.svg" alt="PadBridge" />
+        <div class="status-line">
+          <span id="drawerDot" class="dot"></span>
+          <span id="drawerStatus">Connecting…</span>
+        </div>
+      </div>
+      <button id="closeMenuBtn" class="pill">Close</button>
+    </div>
+    <div class="menu-grid">
+      <div class="field">
+        <label>Player Slot</label>
+        <select id="slotSel"></select>
+      </div>
+      <div class="field">
+        <label>Button Labels</label>
+        <select id="glyphSel">
+          <option value="nintendo">Nintendo</option>
+          <option value="xbox">Xbox</option>
+          <option value="ps">PlayStation</option>
+        </select>
+      </div>
+      <div class="field span2">
+        <label>Layout Preset</label>
+        <select id="presetSel"></select>
+      </div>
+    </div>
+    <div class="action-row">
+      <button id="editBtn" class="warn">Edit</button>
+      <button id="qrBtn" class="primary">Share QR</button>
+      <button id="wakeBtn">Awake: ON</button>
+    </div>
   </div>
 </div>
+
+<!-- Edit Mode Minimal Corner Bars -->
+<div id="editCornerL" class="edit-corner top">
+  <button id="addMenuBtn" class="primary">+ Add ▾</button>
+</div>
+<div id="editCornerR" class="edit-corner top">
+  <button id="flipEditBtn" title="Flip bar top/bottom">⇅</button>
+  <button id="snapBtn">Snap</button>
+  <button id="savePcBtn" class="success">Save PC</button>
+  <button id="delPcBtn" class="danger" style="display:none">Del PC</button>
+  <button id="doneEditBtn" class="warn">Done</button>
+</div>
+
+<!-- + Add Popover -->
+<div id="addMenu" class="top">
+  <button id="addBtn">+ Button</button>
+  <button id="addStick">+ Stick</button>
+  <button id="addDpad">+ D-Pad</button>
+  <button id="clearAllBtn" class="danger">Clear All</button>
+</div>
+
+<!-- Smart Opposite-Side Inspector -->
+<div id="inspector" class="dock-right">
+  <div class="insp-head">
+    <span id="inspTitle">Edit Control</span>
+    <button id="closeInspBtn">✕</button>
+  </div>
+  <select id="inspBind" title="Button Binding"></select>
+  <div class="insp-row">
+    <input id="inspLabel" type="text" placeholder="Auto label" />
+    <select id="inspShape" title="Shape / Style"></select>
+  </div>
+  <div id="inspSizeRow" class="slider-row">
+    <span class="lbl">Size</span>
+    <input id="inspS" type="range" min="10" max="88" step="2" />
+    <span id="inspSVal" class="val">20%</span>
+  </div>
+  <div id="inspWHRows" style="display:flex;flex-direction:column;gap:6px">
+    <div class="slider-row">
+      <span class="lbl">W</span>
+      <input id="inspW" type="range" min="6" max="100" step="2" />
+      <span id="inspWVal" class="val">12%</span>
+    </div>
+    <div class="slider-row">
+      <span class="lbl">H</span>
+      <input id="inspH" type="range" min="8" max="100" step="2" />
+      <span id="inspHVal" class="val">18%</span>
+    </div>
+  </div>
+  <div id="inspLatchRow" class="insp-row">
+    <button id="inspLatch">Tap-to-Hold: OFF</button>
+  </div>
+  <div id="inspColors" class="swatches"></div>
+  <div class="insp-row">
+    <button id="inspDup">Copy</button>
+    <button id="inspDel" class="danger">Delete</button>
+  </div>
+</div>
+
+<!-- Share QR Modal -->
+<div id="qrModal">
+  <div id="qrCard">
+    <div style="font-weight:700;font-size:16px">Share Layout &amp; Connect</div>
+    <div style="font-size:12px;color:#8b949e;margin-top:4px">Scan with another phone to join this PC with your exact layout.</div>
+    <img id="qrImg" alt="Share QR Code" />
+    <div id="qrUrlText"></div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:10px">
+      <button id="copyLinkBtn" class="primary">Copy Link</button>
+      <button id="closeQrBtn">Close</button>
+    </div>
+  </div>
+</div>
+
 <script>
-async function refresh() {
-  const res = await fetch('/api/status');
-  const data = await res.json();
-  document.getElementById('count').textContent = data.slots.filter(s => s.connected).length;
-  document.getElementById('slots').innerHTML = data.slots.map(s => `
-    <div class="slot ${s.connected ? 'on' : ''} ${s.plugged ? 'plugged' : ''}">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong>Player ${s.slot}</strong>
-        <span class="badge">${s.mode || 'free'}</span>
-      </div>
-      <div style="font-size:12px;color:#8b949e;margin-top:6px">
-        ${s.connected ? (s.name || 'Phone Connected') : (s.plugged ? 'Virtual Pad Ready' : 'Empty Slot')}
-      </div>
-    </div>`).join('');
+const COLORS = ["#58a6ff", "#3fb950", "#f85149", "#d29922", "#bc8cff", "#8b949e"];
+const SHAPES = ["circle", "pill", "rect", "tile"];
+const KINDS = ["btn", "stick", "dpad"];
+
+const GLYPH_CATALOG = {
+  nintendo: {
+    b:        { label: "A",    desc: "A (Right / East)",       short: "A · East" },
+    a:        { label: "B",    desc: "B (Bottom / South)",     short: "B · South" },
+    y:        { label: "X",    desc: "X (Top / North)",        short: "X · North" },
+    x:        { label: "Y",    desc: "Y (Left / West)",        short: "Y · West" },
+    lb:       { label: "L",    desc: "L (Left Bumper)",        short: "L" },
+    rb:       { label: "R",    desc: "R (Right Bumper)",       short: "R" },
+    lt:       { label: "ZL",   desc: "ZL (Left Trigger)",      short: "ZL" },
+    rt:       { label: "ZR",   desc: "ZR (Right Trigger)",     short: "ZR" },
+    start:    { label: "+",    desc: "+ Plus (Start)",         short: "+" },
+    back:     { label: "-",    desc: "- Minus (Select)",       short: "-" },
+    guide:    { label: "HOME", desc: "HOME Button",            short: "HOME" },
+    touchpad: { label: "CAP",  desc: "Capture (DS4 Touchpad)", short: "CAP" },
+    l3:       { label: "LS",   desc: "Left Stick Click",       short: "LS" },
+    r3:       { label: "RS",   desc: "Right Stick Click",      short: "RS" },
+    up:       { label: "▲",    desc: "D-Pad Up",               short: "D-Up" },
+    down:     { label: "▼",    desc: "D-Pad Down",             short: "D-Down" },
+    left:     { label: "◀",    desc: "D-Pad Left",             short: "D-Left" },
+    right:    { label: "▶",    desc: "D-Pad Right",            short: "D-Right" }
+  },
+  xbox: {
+    a:        { label: "A",    desc: "A (Bottom / South)",     short: "A · South" },
+    b:        { label: "B",    desc: "B (Right / East)",       short: "B · East" },
+    x:        { label: "X",    desc: "X (Left / West)",        short: "X · West" },
+    y:        { label: "Y",    desc: "Y (Top / North)",        short: "Y · North" },
+    lb:       { label: "LB",   desc: "LB (Left Bumper)",       short: "LB" },
+    rb:       { label: "RB",   desc: "RB (Right Bumper)",      short: "RB" },
+    lt:       { label: "LT",   desc: "LT (Left Trigger)",      short: "LT" },
+    rt:       { label: "RT",   desc: "RT (Right Trigger)",     short: "RT" },
+    start:    { label: "☰",    desc: "Menu / Start",           short: "Start" },
+    back:     { label: "⧉",    desc: "View / Back",            short: "Back" },
+    guide:    { label: "XBOX", desc: "Xbox Guide",             short: "Guide" },
+    touchpad: { label: "PAD",  desc: "Touchpad (DS4 only)",    short: "Pad" },
+    l3:       { label: "L3",   desc: "Left Stick Click",       short: "L3" },
+    r3:       { label: "R3",   desc: "Right Stick Click",      short: "R3" },
+    up:       { label: "▲",    desc: "D-Pad Up",               short: "D-Up" },
+    down:     { label: "▼",    desc: "D-Pad Down",             short: "D-Down" },
+    left:     { label: "◀",    desc: "D-Pad Left",             short: "D-Left" },
+    right:    { label: "▶",    desc: "D-Pad Right",            short: "D-Right" }
+  },
+  ps: {
+    a:        { label: "✕",    desc: "✕ Cross (Bottom / South)",    short: "✕ · South" },
+    b:        { label: "○",    desc: "○ Circle (Right / East)",     short: "○ · East" },
+    x:        { label: "□",    desc: "□ Square (Left / West)",      short: "□ · West" },
+    y:        { label: "△",    desc: "△ Triangle (Top / North)",    short: "△ · North" },
+    lb:       { label: "L1",   desc: "L1 (Left Bumper)",            short: "L1" },
+    rb:       { label: "R1",   desc: "R1 (Right Bumper)",           short: "R1" },
+    lt:       { label: "L2",   desc: "L2 (Left Trigger)",           short: "L2" },
+    rt:       { label: "R2",   desc: "R2 (Right Trigger)",          short: "R2" },
+    start:    { label: "OPT",  desc: "Options",                     short: "OPT" },
+    back:     { label: "SHR",  desc: "Share",                       short: "SHR" },
+    guide:    { label: "PS",   desc: "PS Button",                   short: "PS" },
+    touchpad: { label: "PAD",  desc: "Touchpad Click",              short: "PAD" },
+    l3:       { label: "L3",   desc: "L3 Click",                    short: "L3" },
+    r3:       { label: "R3",   desc: "R3 Click",                    short: "R3" },
+    up:       { label: "▲",    desc: "D-Pad Up",                    short: "D-Up" },
+    down:     { label: "▼",    desc: "D-Pad Down",                  short: "D-Down" },
+    left:     { label: "◀",    desc: "D-Pad Left",                  short: "D-Left" },
+    right:    { label: "▶",    desc: "D-Pad Right",                 short: "D-Right" }
+  }
+};
+
+const STICK_BINDINGS = [["l", "Left Stick"], ["r", "Right Stick"]];
+const BTN_SHAPE_OPTIONS = [
+  ["circle", "Circle (1:1)"],
+  ["pill", "Pill"],
+  ["rect", "Rect"],
+  ["tile", "Tile (Sharp)"]
+];
+const STICK_SHAPE_OPTIONS = [
+  ["circle", "Fixed Circle (1:1)"],
+  ["tile", "Float Zone (Tile)"],
+  ["rect", "Float Zone (Rect)"]
+];
+
+// Symmetrical presets (round/square controls use `s` for true 1:1 sizing across all phones)
+const BUILTIN_PRESETS = {
+  full: {
+    label: "Full Pad",
+    controls: [
+      { id:"lt", kind:"btn",   bind:"lt",    label:"", x:2,    y:4,    w:14,   h:13, shape:"pill",   color:5 },
+      { id:"lb", kind:"btn",   bind:"lb",    label:"", x:18,   y:4,    w:14,   h:13, shape:"pill",   color:5 },
+      { id:"rb", kind:"btn",   bind:"rb",    label:"", x:68,   y:4,    w:14,   h:13, shape:"pill",   color:5 },
+      { id:"rt", kind:"btn",   bind:"rt",    label:"", x:84,   y:4,    w:14,   h:13, shape:"pill",   color:5 },
+      { id:"ls", kind:"stick", bind:"l",     label:"", x:5.5,  y:27,   w:21,   h:42, s:42, shape:"circle", color:0 },
+      { id:"dp", kind:"dpad",  bind:"dpad",  label:"", x:24.5, y:58,   w:17,   h:34, s:34, shape:"rect",   color:5 },
+      { id:"rs", kind:"stick", bind:"r",     label:"", x:58,   y:57,   w:18,   h:36, s:36, shape:"circle", color:4 },
+      { id:"bk", kind:"btn",   bind:"back",  label:"", x:41,   y:84,   w:8,    h:12, shape:"pill",   color:5 },
+      { id:"st", kind:"btn",   bind:"start", label:"", x:51,   y:84,   w:8,    h:12, shape:"pill",   color:5 },
+      { id:"n",  kind:"btn",   bind:"y",     label:"", x:79.2, y:20.5, w:9.6,  h:19, s:19, shape:"circle", color:3 },
+      { id:"w",  kind:"btn",   bind:"x",     label:"", x:70.2, y:38.5, w:9.6,  h:19, s:19, shape:"circle", color:0 },
+      { id:"e",  kind:"btn",   bind:"b",     label:"", x:88.2, y:38.5, w:9.6,  h:19, s:19, shape:"circle", color:1 },
+      { id:"s",  kind:"btn",   bind:"a",     label:"", x:79.2, y:56.5, w:9.6,  h:19, s:19, shape:"circle", color:2 }
+    ]
+  },
+  quad_kart: {
+    label: "4-Quad Kart",
+    controls: [
+      { id:"q1", kind:"btn",   bind:"lt", label:"ITEM",  x:0,  y:0,  w:50, h:50, shape:"tile", color:3 },
+      { id:"q2", kind:"btn",   bind:"rt", label:"DRIFT", x:50, y:0,  w:50, h:50, shape:"tile", color:4 },
+      { id:"q3", kind:"stick", bind:"l",  label:"STEER", x:0,  y:50, w:50, h:50, shape:"tile", color:0 },
+      { id:"q4", kind:"btn",   bind:"b",  label:"GAS",   x:50, y:50, w:50, h:50, shape:"tile", color:1 }
+    ]
+  },
+  joycon: {
+    label: "Switch / Kart",
+    controls: [
+      { id:"lt", kind:"btn",   bind:"lt",    label:"ITEM",  x:3,  y:4,  w:18, h:15, shape:"pill",   color:3 },
+      { id:"rt", kind:"btn",   bind:"rt",    label:"DRIFT", x:79, y:4,  w:18, h:15, shape:"pill",   color:0 },
+      { id:"ls", kind:"stick", bind:"l",     label:"STEER", x:6,  y:32, w:26, h:52, s:52, shape:"circle", color:0 },
+      { id:"st", kind:"btn",   bind:"start", label:"",      x:45, y:84, w:10, h:12, shape:"pill",   color:5 },
+      { id:"n",  kind:"btn",   bind:"y",     label:"LOOK",  x:76, y:24, w:10, h:20, s:20, shape:"circle", color:5 },
+      { id:"w",  kind:"btn",   bind:"x",     label:"",      x:65, y:44, w:10, h:20, s:20, shape:"circle", color:0 },
+      { id:"e",  kind:"btn",   bind:"b",     label:"GAS",   x:84, y:41, w:13, h:26, s:26, shape:"circle", color:1 },
+      { id:"s",  kind:"btn",   bind:"a",     label:"BRAKE", x:75, y:65, w:11, h:22, s:22, shape:"circle", color:2 }
+    ]
+  },
+  smash: {
+    label: "Smash / Fight",
+    controls: [
+      { id:"lb", kind:"btn",   bind:"lb",    label:"GRAB",   x:3,  y:4,  w:15, h:14, shape:"pill",   color:4 },
+      { id:"lt", kind:"btn",   bind:"lt",    label:"SHIELD", x:20, y:4,  w:15, h:14, shape:"pill",   color:0 },
+      { id:"rb", kind:"btn",   bind:"rb",    label:"SHIELD", x:65, y:4,  w:15, h:14, shape:"pill",   color:0 },
+      { id:"rt", kind:"btn",   bind:"rt",    label:"GRAB",   x:82, y:4,  w:15, h:14, shape:"pill",   color:4 },
+      { id:"ls", kind:"stick", bind:"l",     label:"MOVE",   x:5,  y:31, w:25, h:50, s:50, shape:"circle", color:0 },
+      { id:"rs", kind:"stick", bind:"r",     label:"C",      x:52, y:57, w:17, h:34, s:34, shape:"circle", color:3 },
+      { id:"st", kind:"btn",   bind:"start", label:"",       x:46, y:84, w:8,  h:12, shape:"pill",   color:5 },
+      { id:"n",  kind:"btn",   bind:"y",     label:"JUMP",   x:77, y:24, w:14, h:17, shape:"pill",   color:5 },
+      { id:"e",  kind:"btn",   bind:"b",     label:"A",      x:82, y:43, w:13, h:26, s:26, shape:"circle", color:1 },
+      { id:"s",  kind:"btn",   bind:"a",     label:"B",      x:69, y:51, w:10.5, h:21, s:21, shape:"circle", color:2 }
+    ]
+  }
+};
+
+// Persistent per-phone ID so refreshing reclaims the same player slot cleanly
+let clientId = localStorage.getItem("padbridge_cid");
+if (!clientId) {
+  clientId = (crypto.randomUUID ? crypto.randomUUID() : "ph_" + Math.random().toString(36).slice(2) + Date.now());
+  localStorage.setItem("padbridge_cid", clientId);
 }
-async function prealloc() {
-  await fetch('/api/preallocate', { method: 'POST' });
-  refresh();
+
+function isFloatingStick(c) {
+  return c.kind === "stick" && (c.shape === "tile" || c.shape === "rect");
 }
-refresh();
-setInterval(refresh, 1000);
-</script></body></html>"""
 
+function isRoundControl(c) {
+  if (c.kind === "btn") return (c.shape || "circle") === "circle";
+  if (c.kind === "stick") return !isFloatingStick(c);
+  if (c.kind === "dpad") return true;
+  return false;
+}
 
-def make_app(manager: SlotManager, pair_url: str):
-    app = web.Application()
+function getControlBox(c, cw, ch) {
+  const safeW = Math.max(cw, 1);
+  const safeH = Math.max(ch, 1);
+  if (isRoundControl(c)) {
+    const minSide = Math.min(safeW, safeH);
+    const s = Number(c.s || c.h || 20);
+    const px = Math.max(34, (s / 100) * minSide);
+    const wPct = (px / safeW) * 100;
+    const hPct = (px / safeH) * 100;
+    const cx = c.x + (c.w || wPct) / 2;
+    const cy = c.y + (c.h || hPct) / 2;
+    const leftPct = Math.max(0, Math.min(100 - wPct, cx - wPct / 2));
+    const topPct = Math.max(0, Math.min(100 - hPct, cy - hPct / 2));
+    return { leftPct, topPct, wPct, hPct, wPx: px, hPx: px, s, isRound: true };
+  }
+  const wPct = Math.max(6, Math.min(100, c.w));
+  const hPct = Math.max(8, Math.min(100, c.h));
+  const leftPct = Math.max(0, Math.min(100 - wPct, c.x));
+  const topPct = Math.max(0, Math.min(100 - hPct, c.y));
+  return {
+    leftPct, topPct, wPct, hPct,
+    wPx: (wPct / 100) * safeW,
+    hPx: (hPct / 100) * safeH,
+    s: c.h, isRound: false
+  };
+}
 
-    async def index(_request):
-        return web.FileResponse(BASE_DIR / "index.html")
+function encodeLayout(list) {
+  const compact = list.map(c => [
+    KINDS.indexOf(c.kind), c.bind, c.label || "",
+    Math.round(c.x * 10) / 10, Math.round(c.y * 10) / 10,
+    Math.round(c.w * 10) / 10, Math.round(c.h * 10) / 10,
+    Math.max(0, SHAPES.indexOf(c.shape || "circle")), c.color ?? 0,
+    c.latch ? 1 : 0,
+    c.s ? Math.round(c.s) : 0
+  ]);
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
+  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 
-    async def host_page(_request):
-        html = (
-            HOST_HTML.replace("__RAW_URL__", pair_url)
-            .replace("__ENCODED_URL__", quote(pair_url, safe=""))
-            .replace("__MAX_PLAYERS__", str(manager.max_players))
-        )
-        return web.Response(text=html, content_type="text/html")
+function decodeLayout(str) {
+  let b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4) b64 += "=";
+  const arr = JSON.parse(decodeURIComponent(escape(atob(b64))));
+  return arr.map((r, i) => ({
+    id: "c" + i + "_" + Math.random().toString(36).slice(2, 6),
+    kind: KINDS[r[0]] || "btn",
+    bind: r[1], label: r[2] || "",
+    x: r[3], y: r[4], w: r[5], h: r[6],
+    shape: SHAPES[r[7]] || "circle",
+    color: r[8] ?? 0,
+    latch: Boolean(r[9]),
+    s: r[10] || undefined
+  }));
+}
 
-    async def qr_svg(request):
-        data = request.query.get("data", pair_url)
-        qr = qrcode.QRCode(
-            error_correction=qrcode.constants.ERROR_CORRECT_L,
-            box_size=8,
-            border=2,
-            image_factory=qrcode.image.svg.SvgPathFillImage,
-        )
-        qr.add_data(data)
-        qr.make(fit=True)
-        svg_bytes = qr.make_image().to_string()
-        return web.Response(body=svg_bytes, content_type="image/svg+xml")
+// State
+let controls = [];
+let pcPresets = {};
+let currentPresetKey = "builtin:full";
+let glyphStyle = localStorage.getItem("padbridge_glyphs") || "nintendo";
+let loadedFromHash = false;
+let isDirty = false;
+let editMode = false;
+let editBarPos = "top";
+let snapToGrid = true;
+let selectedId = null;
+let ws = null;
+let reconnectTimer = null;
+let maxPlayers = 8;
 
-    async def api_status(_request):
-        return web.json_response({"max_players": manager.max_players, "slots": manager.status_payload()})
+let wakeEnabled = localStorage.getItem("padbridge_wake") !== "0";
+let wakeLock = null;
 
-    async def api_preallocate(_request):
-        for i in range(manager.max_players):
-            if i not in manager.slots:
-                manager.slots[i] = {
-                    "pad": vg.VDS4Gamepad(),
-                    "mode": "ds4",
-                    "ws": None,
-                    "persistent": True,
-                    "name": "",
-                }
-            else:
-                manager.slots[i]["persistent"] = True
-        return web.json_response({"ok": True})
+const activePointers = new Map();
+const latchedIds = new Set();
+const axes = { lx: 0, ly: 0, rx: 0, ry: 0 };
+let lastSentMs = 0;
+let sendTimer = null;
+let toastTimer = null;
 
-    async def ws_handler(request):
-        ws = web.WebSocketResponse(heartbeat=15)
-        await ws.prepare(request)
-        assigned_slot = None
-        try:
-            async for msg in ws:
-                if msg.type != WSMsgType.TEXT:
-                    continue
-                try:
-                    data = json.loads(msg.data)
-                except json.JSONDecodeError:
-                    continue
+// Elements
+const canvas = document.getElementById("canvas");
+const toastEl = document.getElementById("toast");
+const menuPill = document.getElementById("menuPill");
+const pillDot = document.getElementById("pillDot");
+const pillText = document.getElementById("pillText");
+const menuModal = document.getElementById("menuModal");
+const drawerDot = document.getElementById("drawerDot");
+const drawerStatus = document.getElementById("drawerStatus");
+const slotSel = document.getElementById("slotSel");
+const glyphSel = document.getElementById("glyphSel");
+const presetSel = document.getElementById("presetSel");
+const wakeBtn = document.getElementById("wakeBtn");
 
-                t = data.get("t")
-                if t == "s" and assigned_slot is not None:
-                    manager.apply_state(assigned_slot, data)
-                elif t == "hello":
-                    if assigned_slot is not None:
-                        manager.detach(assigned_slot, ws)
-                        assigned_slot = None
-                    req_slot = data.get("slot")
-                    req_mode = data.get("mode", "ds4")
-                    name = str(data.get("name", ""))[:24]
-                    slot_idx, actual_mode, fallback = manager.attach(ws, req_mode, req_slot, name)
-                    if slot_idx is None:
-                        await ws.send_json({"t": "err", "msg": "All controller slots are full"})
-                    else:
-                        assigned_slot = slot_idx
-                        print(f"[+] Player {slot_idx + 1} connected ({actual_mode.upper()})")
-                        await ws.send_json(
-                            {
-                                "t": "assigned",
-                                "slot": slot_idx,
-                                "mode": actual_mode,
-                                "max_players": manager.max_players,
-                                "fallback": fallback,
-                            }
-                        )
-        finally:
-            if assigned_slot is not None:
-                print(f"[-] Player {assigned_slot + 1} disconnected")
-                manager.detach(assigned_slot, ws)
-        return ws
+const editCornerL = document.getElementById("editCornerL");
+const editCornerR = document.getElementById("editCornerR");
+const addMenu = document.getElementById("addMenu");
+const delPcBtn = document.getElementById("delPcBtn");
+const inspector = document.getElementById("inspector");
+const inspTitle = document.getElementById("inspTitle");
+const inspLabel = document.getElementById("inspLabel");
+const inspBind = document.getElementById("inspBind");
+const inspShape = document.getElementById("inspShape");
+const inspSizeRow = document.getElementById("inspSizeRow");
+const inspS = document.getElementById("inspS");
+const inspSVal = document.getElementById("inspSVal");
+const inspWHRows = document.getElementById("inspWHRows");
+const inspW = document.getElementById("inspW");
+const inspWVal = document.getElementById("inspWVal");
+const inspH = document.getElementById("inspH");
+const inspHVal = document.getElementById("inspHVal");
+const inspLatchRow = document.getElementById("inspLatchRow");
+const inspLatch = document.getElementById("inspLatch");
+const inspColors = document.getElementById("inspColors");
 
-    app.router.add_get("/", index)
-    app.router.add_get("/host", host_page)
-    app.router.add_get("/qr", qr_svg)
-    app.router.add_get("/api/status", api_status)
-    app.router.add_post("/api/preallocate", api_preallocate)
-    app.router.add_get("/ws", ws_handler)
-    return app
+glyphSel.value = GLYPH_CATALOG[glyphStyle] ? glyphStyle : "nintendo";
 
+function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
 
-def main():
-    parser = argparse.ArgumentParser(description="PadBridge multi-controller server")
-    parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--ip", type=str, default="", help="Override LAN IP shown in QR")
-    parser.add_argument("--max-players", type=int, default=8, help="Max simultaneous controllers (default: 8)")
-    parser.add_argument("--preallocate", type=int, default=0, help="Pre-plug N virtual DS4 pads on startup")
-    args = parser.parse_args()
+function setStatus(connected, shortTxt, fullTxt) {
+  pillDot.classList.toggle("ok", connected);
+  drawerDot.classList.toggle("ok", connected);
+  pillText.textContent = shortTxt;
+  drawerStatus.textContent = fullTxt || shortTxt;
+}
 
-    lan_ip = args.ip or get_lan_ip()
-    pair_url = f"http://{lan_ip}:{args.port}/"
-    manager = SlotManager(max_players=args.max_players, preallocate=args.preallocate)
+function getAutoLabel(c) {
+  if (c.kind === "stick") return c.bind === "r" ? "R" : "L";
+  if (c.kind === "dpad") return "D";
+  const info = (GLYPH_CATALOG[glyphStyle] || GLYPH_CATALOG.nintendo)[c.bind];
+  return info ? info.label : c.bind.toUpperCase();
+}
 
-    print("\n=== PadBridge Running ===")
-    print(f"Phone URL:      {pair_url}")
-    print(f"PC Host Screen: http://localhost:{args.port}/host")
-    print(f"Max Players:    {args.max_players} (Pre-allocated DS4: {args.preallocate})\n")
+function getEditSubLabel(c) {
+  if (c.kind === "stick") {
+    const side = c.bind === "r" ? "R-Stick" : "L-Stick";
+    return isFloatingStick(c) ? `Float ${side}` : side;
+  }
+  if (c.kind === "dpad") return "D-Pad";
+  const info = (GLYPH_CATALOG[glyphStyle] || GLYPH_CATALOG.nintendo)[c.bind];
+  return (info ? info.short : c.bind) + (c.latch ? " · Hold" : "");
+}
 
-    qr = qrcode.QRCode(border=1)
-    qr.add_data(pair_url)
-    qr.print_ascii(invert=True)
+function getDisplayLabel(c) {
+  return (c.label && c.label.trim()) ? c.label : getAutoLabel(c);
+}
 
-    app = make_app(manager, pair_url)
-    web.run_app(app, host="0.0.0.0", port=args.port, print=None)
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+}
 
+// Wake Lock
+async function syncWakeLock() {
+  wakeBtn.textContent = `Awake: ${wakeEnabled ? "ON" : "OFF"}`;
+  wakeBtn.classList.toggle("primary", wakeEnabled);
+  if (!("wakeLock" in navigator)) return;
+  if (!wakeEnabled) {
+    if (wakeLock) { try { await wakeLock.release(); } catch {} wakeLock = null; }
+    return;
+  }
+  if (!document.hidden && !wakeLock) {
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } catch {}
+  }
+}
+wakeBtn.onclick = () => {
+  wakeEnabled = !wakeEnabled;
+  localStorage.setItem("padbridge_wake", wakeEnabled ? "1" : "0");
+  syncWakeLock();
+};
+window.addEventListener("pointerdown", () => { if (wakeEnabled && !wakeLock) syncWakeLock(); }, { passive: true });
+syncWakeLock();
 
-if __name__ == "__main__":
-    main()
+function populateSlots(n) {
+  const prev = slotSel.value || "auto";
+  slotSel.innerHTML = `<option value="auto">Slot: Auto</option>` +
+    Array.from({ length: n }, (_, i) => `<option value="${i}">Player ${i + 1}</option>`).join("");
+  slotSel.value = prev;
+}
+populateSlots(8);
+
+function rebuildPresetDropdown(forceKey = null) {
+  const targetKey = forceKey || currentPresetKey;
+  presetSel.innerHTML = "";
+
+  const pcNames = Object.keys(pcPresets).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  if (pcNames.length) {
+    const grpPc = document.createElement("optgroup");
+    grpPc.label = "Saved on PC";
+    for (const name of pcNames) {
+      const opt = document.createElement("option");
+      opt.value = "pc:" + name;
+      opt.textContent = "★ " + name;
+      grpPc.appendChild(opt);
+    }
+    presetSel.appendChild(grpPc);
+  }
+
+  const grpBuilt = document.createElement("optgroup");
+  grpBuilt.label = "Built-in";
+  for (const [k, v] of Object.entries(BUILTIN_PRESETS)) {
+    const opt = document.createElement("option");
+    opt.value = "builtin:" + k;
+    opt.textContent = v.label;
+    grpBuilt.appendChild(opt);
+  }
+  presetSel.appendChild(grpBuilt);
+
+  const grpLocal = document.createElement("optgroup");
+  grpLocal.label = "This Phone";
+  const localOpt = document.createElement("option");
+  localOpt.value = "local:custom";
+  localOpt.textContent = "Local Draft";
+  grpLocal.appendChild(localOpt);
+  presetSel.appendChild(grpLocal);
+
+  const exists = [...presetSel.options].some(o => o.value === targetKey);
+  currentPresetKey = exists ? targetKey : "builtin:full";
+  presetSel.value = currentPresetKey;
+  updateDeleteBtnVisibility();
+}
+
+function updateDeleteBtnVisibility() {
+  delPcBtn.style.display = currentPresetKey.startsWith("pc:") ? "inline-block" : "none";
+}
+
+function loadPresetByKey(key) {
+  currentPresetKey = key;
+  isDirty = false;
+  latchedIds.clear();
+  if (key.startsWith("pc:")) {
+    const name = key.slice(3);
+    if (pcPresets[name]) controls = clone(pcPresets[name]);
+  } else if (key.startsWith("builtin:")) {
+    const k = key.slice(8);
+    if (BUILTIN_PRESETS[k]) controls = clone(BUILTIN_PRESETS[k].controls);
+  } else if (key === "local:custom") {
+    const saved = localStorage.getItem("padbridge_custom");
+    if (saved) {
+      try { controls = JSON.parse(saved); } catch {}
+    }
+  }
+  presetSel.value = currentPresetKey;
+  updateDeleteBtnVisibility();
+  renderControls();
+}
+
+function applyRoomLayout(m) {
+  if (m.initial && (!m.pushed || loadedFromHash)) return;
+  if (editMode) {
+    showToast(`Host switched to "${m.label}"`);
+    return;
+  }
+  releaseAllInputs();
+  if (m.glyphs && GLYPH_CATALOG[m.glyphs]) {
+    glyphStyle = m.glyphs;
+    glyphSel.value = glyphStyle;
+    localStorage.setItem("padbridge_glyphs", glyphStyle);
+  }
+  if (m.key === "local:custom" && Array.isArray(m.controls)) {
+    controls = clone(m.controls);
+    currentPresetKey = "local:custom";
+    isDirty = false;
+    presetSel.value = "local:custom";
+    updateDeleteBtnVisibility();
+    renderControls();
+  } else if (m.key) {
+    loadPresetByKey(m.key);
+  }
+  if (!m.initial) showToast(`Layout → ${m.label}`);
+}
+
+// Initial layout load
+(function initLayout() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.get("g") && GLYPH_CATALOG[hash.get("g")]) {
+    glyphStyle = hash.get("g");
+    glyphSel.value = glyphStyle;
+  }
+  if (hash.get("p")) loadedFromHash = true;
+  if (hash.get("l")) {
+    try {
+      controls = decodeLayout(hash.get("l"));
+      localStorage.setItem("padbridge_custom", JSON.stringify(controls));
+      loadedFromHash = true;
+      currentPresetKey = "local:custom";
+      rebuildPresetDropdown("local:custom");
+      return;
+    } catch {}
+  }
+  const saved = localStorage.getItem("padbridge_custom");
+  if (saved) {
+    try {
+      controls = JSON.parse(saved);
+      currentPresetKey = "local:custom";
+      rebuildPresetDropdown("local:custom");
+      return;
+    } catch {}
+  }
+  controls = clone(BUILTIN_PRESETS.full.controls);
+  rebuildPresetDropdown("builtin:full");
+})();
+
+// Input State & Networking
+function getHeldButtons() {
+  const set = new Set();
+  for (const id of latchedIds) {
+    const c = controls.find(x => x.id === id);
+    if (c && c.kind === "btn") set.add(c.bind);
+  }
+  for (const p of activePointers.values()) {
+    if (p.kind === "btn" && p.bind) set.add(p.bind);
+    else if (p.kind === "dpad") p.dirs.forEach(d => set.add(d));
+  }
+  return [...set];
+}
+
+function updateButtonVisuals() {
+  const heldIds = new Set(latchedIds);
+  for (const p of activePointers.values()) {
+    if (p.kind === "btn" && p.ctrlId) heldIds.add(p.ctrlId);
+  }
+  canvas.querySelectorAll(".ctrl.kind-btn").forEach(el => {
+    el.classList.toggle("active", heldIds.has(el.dataset.id));
+  });
+}
+
+function sendStateNow() {
+  if (sendTimer) { clearTimeout(sendTimer); sendTimer = null; }
+  if (!ws || ws.readyState !== 1) return;
+  lastSentMs = performance.now();
+  ws.send(JSON.stringify({
+    t: "s",
+    b: getHeldButtons(),
+    a: [
+      Math.round(axes.lx * 1000) / 1000,
+      Math.round(axes.ly * 1000) / 1000,
+      Math.round(axes.rx * 1000) / 1000,
+      Math.round(axes.ry * 1000) / 1000,
+      0, 0
+    ]
+  }));
+}
+
+function scheduleSend(immediate = false) {
+  if (immediate) return sendStateNow();
+  const elapsed = performance.now() - lastSentMs;
+  if (elapsed >= 8) return sendStateNow();
+  if (!sendTimer) sendTimer = setTimeout(sendStateNow, 8 - elapsed);
+}
+
+function releaseAllInputs() {
+  activePointers.clear();
+  latchedIds.clear();
+  axes.lx = axes.ly = axes.rx = axes.ry = 0;
+  canvas.querySelectorAll(".ctrl.active").forEach(el => el.classList.remove("active"));
+  canvas.querySelectorAll(".dpad-arm.lit").forEach(el => el.classList.remove("lit"));
+  canvas.querySelectorAll(".stick-knob").forEach(el => el.style.transform = "translate(0,0)");
+  canvas.querySelectorAll(".float-base").forEach(el => {
+    el.classList.remove("engaged");
+    el.style.left = "50%";
+    el.style.top = "50%";
+  });
+  sendStateNow();
+}
+
+function closeSocketCleanly() {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  if (ws) {
+    const old = ws;
+    ws = null;
+    try { old.close(); } catch {}
+  }
+}
+
+function connect() {
+  if (document.hidden) return;
+  closeSocketCleanly();
+
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const wsUrl = hash.get("ws") ? `${proto}//${hash.get("ws")}/ws` : `${proto}//${location.host}/ws`;
+
+  const sock = new WebSocket(wsUrl);
+  ws = sock;
+
+  sock.onopen = () => {
+    if (ws !== sock) return;
+    const reqSlot = slotSel.value === "auto" ? null : parseInt(slotSel.value, 10);
+    sock.send(JSON.stringify({
+      t: "hello",
+      cid: clientId,
+      slot: reqSlot,
+      name: navigator.platform || "Phone"
+    }));
+  };
+  sock.onmessage = ev => {
+    if (ws !== sock) return;
+    const m = JSON.parse(ev.data);
+    if (m.t === "assigned") {
+      if (m.max_players && m.max_players !== maxPlayers) {
+        maxPlayers = m.max_players;
+        populateSlots(maxPlayers);
+      }
+      setStatus(true, `P${m.slot + 1}`, `Player ${m.slot + 1} · Connected`);
+    } else if (m.t === "presets") {
+      pcPresets = m.presets || {};
+      const hash = new URLSearchParams(location.hash.slice(1));
+      const hashPreset = hash.get("p");
+      if (hashPreset && pcPresets[hashPreset]) {
+        rebuildPresetDropdown("pc:" + hashPreset);
+        loadPresetByKey("pc:" + hashPreset);
+      } else {
+        rebuildPresetDropdown();
+      }
+    } else if (m.t === "room_layout") {
+      applyRoomLayout(m);
+    } else if (m.t === "err") {
+      setStatus(false, "Full", m.msg);
+    }
+  };
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    ws = null;
+    setStatus(false, "Offline", "Reconnecting…");
+    if (!document.hidden) {
+      reconnectTimer = setTimeout(connect, 1000);
+    }
+  };
+}
+
+// Rendering & Touch Engine
+function renderControls() {
+  canvas.innerHTML = "";
+  canvas.classList.toggle("edit-grid", editMode);
+  const rect = canvas.getBoundingClientRect();
+
+  for (const c of controls) {
+    const floating = isFloatingStick(c);
+    const shapeCls = c.kind === "stick" && !floating ? "circle" : (c.shape || "circle");
+    const box = getControlBox(c, rect.width, rect.height);
+
+    const el = document.createElement("div");
+    el.dataset.id = c.id;
+    el.className = `ctrl kind-${c.kind} shape-${shapeCls}` + (floating ? " stick-float" : "");
+    if (editMode) el.classList.add("editing");
+    if (editMode && c.id === selectedId) el.classList.add("selected");
+    el.style.left = box.leftPct + "%";
+    el.style.top = box.topPct + "%";
+    if (box.isRound) {
+      el.style.width = box.wPx + "px";
+      el.style.height = box.hPx + "px";
+    } else {
+      el.style.width = box.wPct + "%";
+      el.style.height = box.hPct + "%";
+    }
+    el.style.setProperty("--accent", COLORS[c.color ?? 0]);
+
+    if (c.kind === "btn") {
+      const main = document.createElement("span");
+      main.textContent = getDisplayLabel(c);
+      el.appendChild(main);
+      if (c.latch) {
+        const badge = document.createElement("span");
+        badge.className = "latch-badge";
+        badge.textContent = "HOLD";
+        el.appendChild(badge);
+      }
+      const sub = document.createElement("span");
+      sub.className = "edit-sub";
+      sub.textContent = getEditSubLabel(c);
+      el.appendChild(sub);
+    } else if (c.kind === "stick") {
+      if (floating) {
+        const base = document.createElement("div");
+        base.className = "float-base";
+        const knob = document.createElement("div");
+        knob.className = "stick-knob";
+        knob.textContent = getDisplayLabel(c);
+        base.appendChild(knob);
+        const sub = document.createElement("span");
+        sub.className = "edit-sub";
+        sub.textContent = getEditSubLabel(c);
+        el.append(base, sub);
+      } else {
+        const ring = document.createElement("div");
+        ring.className = "stick-ring";
+        const knob = document.createElement("div");
+        knob.className = "stick-knob";
+        knob.textContent = getDisplayLabel(c);
+        el.append(ring, knob);
+      }
+    } else if (c.kind === "dpad") {
+      el.innerHTML = `
+        <div class="dpad-arm dpad-u" data-d="up">▲</div>
+        <div class="dpad-arm dpad-d" data-d="down">▼</div>
+        <div class="dpad-arm dpad-l" data-d="left">◀</div>
+        <div class="dpad-arm dpad-r" data-d="right">▶</div>`;
+    }
+
+    const rz = document.createElement("div");
+    rz.className = "resize-handle";
+    rz.textContent = "⤡";
+    el.appendChild(rz);
+
+    attachPointerHandlers(c, el, rz);
+    canvas.appendChild(el);
+  }
+  updateButtonVisuals();
+  refreshInspector();
+}
+
+function attachPointerHandlers(c, el, rz) {
+  let editDrag = null;
+
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    e.stopPropagation();
+    addMenu.classList.remove("visible");
+
+    if (editMode) {
+      el.setPointerCapture(e.pointerId);
+      selectedId = c.id;
+      canvas.querySelectorAll(".ctrl.selected").forEach(n => n.classList.remove("selected"));
+      el.classList.add("selected");
+      refreshInspector();
+      const rect = canvas.getBoundingClientRect();
+      const box = getControlBox(c, rect.width, rect.height);
+      editDrag = {
+        mode: e.target === rz ? "resize" : "move",
+        pid: e.pointerId,
+        sx: e.clientX, sy: e.clientY,
+        ox: box.leftPct, oy: box.topPct,
+        ow: box.wPct, oh: box.hPct,
+        os: box.s, isRound: box.isRound, rect
+      };
+      return;
+    }
+
+    if (navigator.vibrate) navigator.vibrate(10);
+
+    if (c.kind === "btn") {
+      if (c.latch) {
+        if (latchedIds.has(c.id)) latchedIds.delete(c.id);
+        else latchedIds.add(c.id);
+        updateButtonVisuals();
+        scheduleSend(true);
+        return;
+      }
+      activePointers.set(e.pointerId, { kind: "btn", ctrlId: c.id, bind: c.bind });
+      updateButtonVisuals();
+      scheduleSend(true);
+    } else if (c.kind === "stick") {
+      el.setPointerCapture(e.pointerId);
+      const rect = el.getBoundingClientRect();
+      const floating = isFloatingStick(c);
+      const base = floating ? el.querySelector(".float-base") : null;
+      const p = {
+        kind: "stick", axis: c.bind, el, rect, floating, base,
+        knob: el.querySelector(".stick-knob"),
+        originX: floating ? e.clientX : rect.left + rect.width / 2,
+        originY: floating ? e.clientY : rect.top + rect.height / 2
+      };
+      if (floating && base) {
+        base.style.left = (e.clientX - rect.left) + "px";
+        base.style.top = (e.clientY - rect.top) + "px";
+        base.classList.add("engaged");
+      }
+      activePointers.set(e.pointerId, p);
+      updateStick(p, e.clientX, e.clientY);
+      scheduleSend(true);
+    } else if (c.kind === "dpad") {
+      el.setPointerCapture(e.pointerId);
+      const p = { kind: "dpad", el, rect: el.getBoundingClientRect(), dirs: [] };
+      activePointers.set(e.pointerId, p);
+      updateDpad(p, e.clientX, e.clientY);
+      scheduleSend(true);
+    }
+  });
+
+  el.addEventListener("pointermove", e => {
+    if (editMode && editDrag && editDrag.pid === e.pointerId) {
+      isDirty = true;
+      const snap = v => snapToGrid ? Math.round(v / 2) * 2 : Math.round(v * 10) / 10;
+      const dxPct = ((e.clientX - editDrag.sx) / editDrag.rect.width) * 100;
+      const dyPct = ((e.clientY - editDrag.sy) / editDrag.rect.height) * 100;
+
+      if (editDrag.mode === "move") {
+        c.x = Math.max(0, Math.min(100 - editDrag.ow, snap(editDrag.ox + dxPct)));
+        c.y = Math.max(0, Math.min(100 - editDrag.oh, snap(editDrag.oy + dyPct)));
+        c.w = editDrag.ow;
+        c.h = editDrag.oh;
+        el.style.left = c.x + "%";
+        el.style.top = c.y + "%";
+        dockInspectorFor(c);
+      } else if (editDrag.isRound) {
+        const minSide = Math.min(editDrag.rect.width, editDrag.rect.height);
+        const deltaPx = Math.max(e.clientX - editDrag.sx, e.clientY - editDrag.sy);
+        const nextS = Math.max(10, Math.min(88, snap(editDrag.os + (deltaPx / minSide) * 100)));
+        c.s = nextS;
+        const px = Math.max(34, (nextS / 100) * minSide);
+        const wPct = (px / editDrag.rect.width) * 100;
+        const hPct = (px / editDrag.rect.height) * 100;
+        c.x = Math.max(0, Math.min(100 - wPct, editDrag.ox));
+        c.y = Math.max(0, Math.min(100 - hPct, editDrag.oy));
+        c.w = wPct;
+        c.h = hPct;
+        el.style.width = px + "px";
+        el.style.height = px + "px";
+        el.style.left = c.x + "%";
+        el.style.top = c.y + "%";
+        inspS.value = Math.round(nextS);
+        inspSVal.textContent = Math.round(nextS) + "%";
+      } else {
+        c.w = Math.max(6, Math.min(100 - c.x, snap(editDrag.ow + dxPct)));
+        c.h = Math.max(8, Math.min(100 - c.y, snap(editDrag.oh + dyPct)));
+        el.style.width = c.w + "%";
+        el.style.height = c.h + "%";
+        inspW.value = Math.round(c.w); inspWVal.textContent = Math.round(c.w) + "%";
+        inspH.value = Math.round(c.h); inspHVal.textContent = Math.round(c.h) + "%";
+      }
+      return;
+    }
+
+    const p = activePointers.get(e.pointerId);
+    if (!p) return;
+    if (p.kind === "stick") {
+      updateStick(p, e.clientX, e.clientY);
+      scheduleSend(false);
+    } else if (p.kind === "dpad") {
+      if (updateDpad(p, e.clientX, e.clientY)) scheduleSend(true);
+    }
+  });
+
+  const endEditOrCaptured = e => {
+    if (editDrag && editDrag.pid === e.pointerId) {
+      editDrag = null;
+      return;
+    }
+    const p = activePointers.get(e.pointerId);
+    if (!p || p.kind === "btn") return;
+    activePointers.delete(e.pointerId);
+
+    if (p.kind === "stick") {
+      axes[p.axis + "x"] = 0;
+      axes[p.axis + "y"] = 0;
+      p.knob.style.transform = "translate(0,0)";
+      if (p.floating && p.base) {
+        p.base.classList.remove("engaged");
+        p.base.style.left = "50%";
+        p.base.style.top = "50%";
+      }
+    } else if (p.kind === "dpad") {
+      p.el.querySelectorAll(".dpad-arm").forEach(a => a.classList.remove("lit"));
+    }
+    scheduleSend(true);
+  };
+
+  el.addEventListener("pointerup", endEditOrCaptured);
+  el.addEventListener("pointercancel", endEditOrCaptured);
+}
+
+// Smooth thumb-rolling across momentary buttons
+window.addEventListener("pointermove", e => {
+  if (editMode) return;
+  const p = activePointers.get(e.pointerId);
+  if (!p || p.kind !== "btn") return;
+
+  const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".ctrl.kind-btn");
+  const nextCtrl = target ? controls.find(x => x.id === target.dataset.id) : null;
+  const nextId = (nextCtrl && !nextCtrl.latch) ? nextCtrl.id : null;
+  const nextBind = (nextCtrl && !nextCtrl.latch) ? nextCtrl.bind : null;
+
+  if (p.ctrlId !== nextId) {
+    p.ctrlId = nextId;
+    p.bind = nextBind;
+    if (nextId && navigator.vibrate) navigator.vibrate(8);
+    updateButtonVisuals();
+    scheduleSend(true);
+  }
+});
+
+function endRolledButton(e) {
+  const p = activePointers.get(e.pointerId);
+  if (!p || p.kind !== "btn") return;
+  activePointers.delete(e.pointerId);
+  updateButtonVisuals();
+  scheduleSend(true);
+}
+window.addEventListener("pointerup", endRolledButton);
+window.addEventListener("pointercancel", endRolledButton);
+
+function updateStick(p, px, py) {
+  const maxR = p.floating
+    ? Math.max(38, Math.min(Math.min(p.rect.width, p.rect.height) * 0.36, 62))
+    : Math.min(p.rect.width, p.rect.height) * 0.42;
+  let dx = px - p.originX;
+  let dy = py - p.originY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+  const nx = dx / maxR;
+  const ny = -(dy / maxR);
+  axes[p.axis + "x"] = Math.abs(nx) < 0.06 ? 0 : nx;
+  axes[p.axis + "y"] = Math.abs(ny) < 0.06 ? 0 : ny;
+  p.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+function updateDpad(p, px, py) {
+  const cx = p.rect.left + p.rect.width / 2;
+  const cy = p.rect.top + p.rect.height / 2;
+  const dx = px - cx;
+  const dy = py - cy;
+  const minR = Math.min(p.rect.width, p.rect.height) * 0.14;
+  let next = [];
+  if (Math.hypot(dx, dy) > minR) {
+    const deg = Math.atan2(dy, dx) * (180 / Math.PI);
+    if (deg >= -157.5 && deg <= -22.5) next.push("up");
+    if (deg >= 22.5 && deg <= 157.5) next.push("down");
+    if (deg >= -67.5 && deg <= 67.5) next.push("right");
+    if (deg <= -112.5 || deg >= 112.5) next.push("left");
+  }
+  const changed = next.join(",") !== p.dirs.join(",");
+  p.dirs = next;
+  p.el.querySelectorAll(".dpad-arm").forEach(a => {
+    a.classList.toggle("lit", next.includes(a.dataset.d));
+  });
+  return changed;
+}
+
+// Smart Opposite-Side Inspector
+function dockInspectorFor(c) {
+  const rect = canvas.getBoundingClientRect();
+  const box = getControlBox(c, rect.width, rect.height);
+  const centerX = box.leftPct + box.wPct / 2;
+  inspector.classList.toggle("dock-right", centerX < 50);
+  inspector.classList.toggle("dock-left", centerX >= 50);
+}
+
+function refreshInspector() {
+  const c = controls.find(x => x.id === selectedId);
+  if (!editMode || !c) {
+    inspector.classList.remove("visible");
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const box = getControlBox(c, rect.width, rect.height);
+  dockInspectorFor(c);
+  inspector.classList.add("visible");
+  inspTitle.textContent = c.kind === "btn" ? "Edit Button" : c.kind === "stick" ? "Edit Stick" : "Edit D-Pad";
+
+  if (document.activeElement !== inspLabel) inspLabel.value = c.label || "";
+  inspLabel.placeholder = `Auto (${getAutoLabel(c)})`;
+
+  if (box.isRound) {
+    inspSizeRow.style.display = "flex";
+    inspWHRows.style.display = "none";
+    inspS.value = Math.round(box.s);
+    inspSVal.textContent = Math.round(box.s) + "%";
+  } else {
+    inspSizeRow.style.display = "none";
+    inspWHRows.style.display = "flex";
+    inspW.value = Math.round(c.w); inspWVal.textContent = Math.round(c.w) + "%";
+    inspH.value = Math.round(c.h); inspHVal.textContent = Math.round(c.h) + "%";
+  }
+
+  if (c.kind === "btn") {
+    inspShape.style.display = "block";
+    inspShape.innerHTML = BTN_SHAPE_OPTIONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+    inspShape.value = c.shape || "circle";
+    inspLatchRow.style.display = "flex";
+    inspLatch.textContent = `Tap-to-Hold: ${c.latch ? "ON" : "OFF"}`;
+    inspLatch.classList.toggle("primary", Boolean(c.latch));
+  } else if (c.kind === "stick") {
+    inspShape.style.display = "block";
+    inspShape.innerHTML = STICK_SHAPE_OPTIONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+    inspShape.value = isFloatingStick(c) ? c.shape : "circle";
+    inspLatchRow.style.display = "none";
+  } else {
+    inspShape.style.display = "none";
+    inspLatchRow.style.display = "none";
+  }
+
+  let opts;
+  if (c.kind === "stick") opts = STICK_BINDINGS;
+  else if (c.kind === "btn") opts = Object.entries(GLYPH_CATALOG[glyphStyle] || GLYPH_CATALOG.nintendo).map(([k, i]) => [k, i.desc]);
+  else opts = [["dpad", "8-Way D-Pad"]];
+  inspBind.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  inspBind.value = c.bind;
+
+  inspColors.innerHTML = COLORS.map((col, idx) =>
+    `<button class="swatch ${c.color === idx ? "picked" : ""}" style="background:${col}" data-idx="${idx}"></button>`
+  ).join("");
+  inspColors.querySelectorAll(".swatch").forEach(btn => {
+    btn.onclick = () => { c.color = parseInt(btn.dataset.idx, 10); isDirty = true; renderControls(); };
+  });
+}
+
+document.getElementById("closeInspBtn").onclick = () => {
+  selectedId = null;
+  renderControls();
+};
+inspLabel.oninput = () => {
+  const c = controls.find(x => x.id === selectedId);
+  if (c) { c.label = inspLabel.value; isDirty = true; renderControls(); }
+};
+inspBind.onchange = () => {
+  const c = controls.find(x => x.id === selectedId);
+  if (c) { c.bind = inspBind.value; isDirty = true; renderControls(); }
+};
+inspShape.onchange = () => {
+  const c = controls.find(x => x.id === selectedId);
+  if (!c) return;
+  const rect = canvas.getBoundingClientRect();
+  const prevBox = getControlBox(c, rect.width, rect.height);
+  c.shape = inspShape.value;
+  if (isRoundControl(c)) {
+    const minSide = Math.min(rect.width, rect.height);
+    c.s = Math.max(10, Math.min(88, Math.round((Math.min(prevBox.wPx, prevBox.hPx) / minSide) * 100)));
+  } else {
+    c.x = Math.round(prevBox.leftPct);
+    c.y = Math.round(prevBox.topPct);
+    c.w = Math.max(6, Math.min(100 - c.x, Math.round(prevBox.wPct)));
+    c.h = Math.max(8, Math.min(100 - c.y, Math.round(prevBox.hPct)));
+    delete c.s;
+  }
+  isDirty = true;
+  renderControls();
+};
+inspLatch.onclick = () => {
+  const c = controls.find(x => x.id === selectedId);
+  if (c) { c.latch = !c.latch; isDirty = true; renderControls(); }
+};
+inspS.oninput = () => {
+  const c = controls.find(x => x.id === selectedId);
+  if (!c) return;
+  const rect = canvas.getBoundingClientRect();
+  const prevBox = getControlBox(c, rect.width, rect.height);
+  const cx = prevBox.leftPct + prevBox.wPct / 2;
+  const cy = prevBox.topPct + prevBox.hPct / 2;
+
+  c.s = parseInt(inspS.value, 10);
+  const minSide = Math.min(rect.width, rect.height);
+  const px = Math.max(34, (c.s / 100) * minSide);
+  const wPct = (px / rect.width) * 100;
+  const hPct = (px / rect.height) * 100;
+  c.x = Math.max(0, Math.min(100 - wPct, cx - wPct / 2));
+  c.y = Math.max(0, Math.min(100 - hPct, cy - hPct / 2));
+  c.w = wPct;
+  c.h = hPct;
+  isDirty = true;
+  inspSVal.textContent = c.s + "%";
+  const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`);
+  if (el) {
+    el.style.width = px + "px";
+    el.style.height = px + "px";
+    el.style.left = c.x + "%";
+    el.style.top = c.y + "%";
+  }
+};
+inspW.oninput = () => {
+  const c = controls.find(x => x.id === selectedId);
+  if (!c) return;
+  c.w = parseInt(inspW.value, 10);
+  if (c.x + c.w > 100) c.x = Math.max(0, 100 - c.w);
+  isDirty = true;
+  inspWVal.textContent = c.w + "%";
+  const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`);
+  if (el) { el.style.width = c.w + "%"; el.style.left = c.x + "%"; }
+};
+inspH.oninput = () => {
+  const c = controls.find(x => x.id === selectedId);
+  if (!c) return;
+  c.h = parseInt(inspH.value, 10);
+  if (c.y + c.h > 100) c.y = Math.max(0, 100 - c.h);
+  isDirty = true;
+  inspHVal.textContent = c.h + "%";
+  const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`);
+  if (el) { el.style.height = c.h + "%"; el.style.top = c.y + "%"; }
+};
+document.getElementById("inspDup").onclick = () => {
+  const c = controls.find(x => x.id === selectedId);
+  if (!c) return;
+  const copy = {
+    ...c, id: "c_" + Date.now(),
+    x: Math.min(88, c.x + 4),
+    y: Math.min(82, c.y + 4)
+  };
+  controls.push(copy);
+  selectedId = copy.id;
+  isDirty = true;
+  renderControls();
+};
+document.getElementById("inspDel").onclick = () => {
+  controls = controls.filter(x => x.id !== selectedId);
+  selectedId = null;
+  isDirty = true;
+  renderControls();
+};
+
+// Edit Mode Corner Controls
+document.getElementById("addMenuBtn").onclick = e => {
+  e.stopPropagation();
+  addMenu.classList.toggle("visible");
+};
+document.getElementById("addBtn").onclick = () => {
+  const item = { id: "b_" + Date.now(), kind: "btn", bind: "b", label: "", x: 45, y: 40, w: 10, h: 20, s: 20, shape: "circle", color: 1, latch: false };
+  controls.push(item); selectedId = item.id; isDirty = true;
+  addMenu.classList.remove("visible");
+  renderControls();
+};
+document.getElementById("addStick").onclick = () => {
+  const item = { id: "s_" + Date.now(), kind: "stick", bind: "l", label: "", x: 39, y: 29, w: 22, h: 42, s: 42, shape: "circle", color: 0 };
+  controls.push(item); selectedId = item.id; isDirty = true;
+  addMenu.classList.remove("visible");
+  renderControls();
+};
+document.getElementById("addDpad").onclick = () => {
+  const item = { id: "d_" + Date.now(), kind: "dpad", bind: "dpad", label: "", x: 41, y: 32, w: 18, h: 36, s: 36, shape: "rect", color: 5 };
+  controls.push(item); selectedId = item.id; isDirty = true;
+  addMenu.classList.remove("visible");
+  renderControls();
+};
+document.getElementById("clearAllBtn").onclick = () => {
+  addMenu.classList.remove("visible");
+  if (!confirm("Remove all buttons from the screen?")) return;
+  controls = [];
+  selectedId = null;
+  isDirty = true;
+  renderControls();
+};
+
+document.getElementById("flipEditBtn").onclick = () => {
+  editBarPos = editBarPos === "top" ? "bottom" : "top";
+  [editCornerL, editCornerR, addMenu].forEach(el => {
+    el.classList.toggle("top", editBarPos === "top");
+    el.classList.toggle("bottom", editBarPos === "bottom");
+  });
+};
+document.getElementById("snapBtn").onclick = e => {
+  snapToGrid = !snapToGrid;
+  e.target.textContent = snapToGrid ? "Snap" : "Free";
+  e.target.classList.toggle("primary", snapToGrid);
+};
+document.getElementById("snapBtn").classList.add("primary");
+
+// Save / Delete PC Presets
+document.getElementById("savePcBtn").onclick = async () => {
+  const suggested = currentPresetKey.startsWith("pc:") ? currentPresetKey.slice(3) : "";
+  const name = prompt("Save preset to PC as:", suggested);
+  if (!name || !name.trim()) return;
+  try {
+    const res = await fetch("/api/layouts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name.trim(), controls })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) { showToast(data.error || "Save failed"); return; }
+    pcPresets = data.presets || pcPresets;
+    isDirty = false;
+    rebuildPresetDropdown("pc:" + data.name);
+    showToast(`Saved "${data.name}" to PC`);
+  } catch {
+    showToast("Could not reach PC server");
+  }
+};
+
+delPcBtn.onclick = async () => {
+  if (!currentPresetKey.startsWith("pc:")) return;
+  const name = currentPresetKey.slice(3);
+  if (!confirm(`Delete PC preset "${name}"?`)) return;
+  try {
+    const res = await fetch("/api/layouts?name=" + encodeURIComponent(name), { method: "DELETE" });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      pcPresets = data.presets || {};
+      rebuildPresetDropdown("builtin:full");
+      loadPresetByKey("builtin:full");
+      showToast(`Deleted "${name}"`);
+    }
+  } catch {
+    showToast("Delete failed");
+  }
+};
+
+function setEditMode(on) {
+  editMode = on;
+  menuModal.classList.remove("visible");
+  addMenu.classList.remove("visible");
+  if (on) releaseAllInputs();
+  else selectedId = null;
+
+  menuPill.classList.toggle("hidden", on);
+  editCornerL.classList.toggle("visible", on);
+  editCornerR.classList.toggle("visible", on);
+  updateDeleteBtnVisibility();
+  renderControls();
+}
+
+document.getElementById("editBtn").onclick = () => setEditMode(true);
+document.getElementById("doneEditBtn").onclick = () => {
+  localStorage.setItem("padbridge_custom", JSON.stringify(controls));
+  setEditMode(false);
+};
+
+canvas.addEventListener("pointerdown", () => {
+  addMenu.classList.remove("visible");
+  if (editMode && selectedId !== null) {
+    selectedId = null;
+    renderControls();
+  }
+});
+
+// Play Mode Essentials Menu
+menuPill.onclick = () => menuModal.classList.add("visible");
+document.getElementById("closeMenuBtn").onclick = () => menuModal.classList.remove("visible");
+menuModal.onclick = e => { if (e.target === menuModal) menuModal.classList.remove("visible"); };
+
+glyphSel.onchange = () => {
+  glyphStyle = glyphSel.value;
+  localStorage.setItem("padbridge_glyphs", glyphStyle);
+  renderControls();
+};
+presetSel.onchange = () => loadPresetByKey(presetSel.value);
+
+slotSel.onchange = () => {
+  releaseAllInputs();
+  if (ws && ws.readyState === 1) {
+    const reqSlot = slotSel.value === "auto" ? null : parseInt(slotSel.value, 10);
+    ws.send(JSON.stringify({
+      t: "hello",
+      cid: clientId,
+      slot: reqSlot,
+      name: navigator.platform || "Phone"
+    }));
+  }
+};
+
+// Share QR Modal
+let shareUrl = "";
+document.getElementById("qrBtn").onclick = () => {
+  menuModal.classList.remove("visible");
+  if (currentPresetKey.startsWith("pc:") && !isDirty && !editMode) {
+    const name = currentPresetKey.slice(3);
+    shareUrl = `${location.origin}${location.pathname}#p=${encodeURIComponent(name)}&g=${glyphStyle}`;
+  } else {
+    const encoded = encodeLayout(controls);
+    shareUrl = `${location.origin}${location.pathname}#l=${encoded}&g=${glyphStyle}`;
+  }
+  document.getElementById("qrImg").src = `/qr?data=${encodeURIComponent(shareUrl)}`;
+  document.getElementById("qrUrlText").textContent = shareUrl;
+  document.getElementById("qrModal").classList.add("visible");
+};
+document.getElementById("closeQrBtn").onclick = () => document.getElementById("qrModal").classList.remove("visible");
+document.getElementById("qrModal").onclick = e => { if (e.target.id === "qrModal") e.target.classList.remove("visible"); };
+document.getElementById("copyLinkBtn").onclick = async () => {
+  try { await navigator.clipboard.writeText(shareUrl); showToast("Link copied"); } catch {}
+};
+
+// Re-render on rotation/resize so circles stay 1:1 and within safe area
+window.addEventListener("resize", () => renderControls());
+
+// Cleanly release inputs & disconnect when backgrounding/closing Safari
+window.addEventListener("blur", releaseAllInputs);
+window.addEventListener("pagehide", () => { releaseAllInputs(); closeSocketCleanly(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    releaseAllInputs();
+    closeSocketCleanly();
+  } else {
+    syncWakeLock();
+    connect();
+  }
+});
+
+renderControls();
+connect();
+</script>
+</body>
+</html>

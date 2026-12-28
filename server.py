@@ -31,41 +31,100 @@ BUILTIN_META = [
 ]
 BUILTIN_LABELS = dict(BUILTIN_META)
 
-# Native Windows mouse injection for Couch Trackpad mode (zero extra packages)
+# --- Native Windows Mouse Injection (Zero Extra Dependencies) ---
 if sys.platform == "win32":
-    _u32 = ctypes.windll.user32
-    _u32.mouse_event.argtypes = [ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_size_t]
+    ULONG_PTR = ctypes.c_uint64 if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_uint32
+
+    class _MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", ctypes.c_long),
+            ("dy", ctypes.c_long),
+            ("mouseData", ctypes.c_uint32),
+            ("dwFlags", ctypes.c_uint32),
+            ("time", ctypes.c_uint32),
+            ("dwExtraInfo", ULONG_PTR),
+        ]
+
+    class _KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", ctypes.c_uint16),
+            ("wScan", ctypes.c_uint16),
+            ("dwFlags", ctypes.c_uint32),
+            ("time", ctypes.c_uint32),
+            ("dwExtraInfo", ULONG_PTR),
+        ]
+
+    class _HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [
+            ("uMsg", ctypes.c_uint32),
+            ("wParamL", ctypes.c_uint16),
+            ("wParamH", ctypes.c_uint16),
+        ]
+
+    class _INPUT_UNION(ctypes.Union):
+        _fields_ = [("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT), ("hi", _HARDWAREINPUT)]
+
+    class _INPUT(ctypes.Structure):
+        _anonymous_ = ("u",)
+        _fields_ = [("type", ctypes.c_uint32), ("u", _INPUT_UNION)]
+
+    _user32 = ctypes.windll.user32
+    _user32.SendInput.argtypes = (ctypes.c_uint, ctypes.POINTER(_INPUT), ctypes.c_int)
+    _user32.SendInput.restype = ctypes.c_uint
+
+    MOUSEEVENTF_MOVE = 0x0001
+    MOUSEEVENTF_LEFTDOWN = 0x0002
+    MOUSEEVENTF_LEFTUP = 0x0004
+    MOUSEEVENTF_RIGHTDOWN = 0x0008
+    MOUSEEVENTF_RIGHTUP = 0x0010
+    MOUSEEVENTF_MIDDLEDOWN = 0x0020
+    MOUSEEVENTF_MIDDLEUP = 0x0040
+    MOUSEEVENTF_WHEEL = 0x0800
+
+    _MOUSE_BTN_FLAGS = {
+        "left": (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+        "right": (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+        "middle": (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+    }
+
+    def _send_mouse_input(flags, dx=0, dy=0, data=0):
+        inp = _INPUT()
+        inp.type = 0
+        inp.mi = _MOUSEINPUT(
+            dx=int(dx),
+            dy=int(dy),
+            mouseData=ctypes.c_uint32(int(data)).value,
+            dwFlags=flags,
+            time=0,
+            dwExtraInfo=0,
+        )
+        _user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(_INPUT))
+
+    def handle_mouse_msg(msg):
+        act = msg.get("act")
+        if act == "move":
+            dx = max(-400, min(400, int(msg.get("dx", 0))))
+            dy = max(-400, min(400, int(msg.get("dy", 0))))
+            if dx or dy:
+                _send_mouse_input(MOUSEEVENTF_MOVE, dx=dx, dy=dy)
+        elif act == "scroll":
+            dy = max(-1200, min(1200, int(msg.get("dy", 0))))
+            if dy:
+                _send_mouse_input(MOUSEEVENTF_WHEEL, data=dy)
+        elif act in ("click", "down", "up"):
+            pair = _MOUSE_BTN_FLAGS.get(msg.get("btn", "left"))
+            if not pair:
+                return
+            if act == "click":
+                _send_mouse_input(pair[0])
+                _send_mouse_input(pair[1])
+            elif act == "down":
+                _send_mouse_input(pair[0])
+            else:
+                _send_mouse_input(pair[1])
 else:
-    _u32 = None
-
-MOUSE_BTNS = {
-    "left": (0x0002, 0x0004),
-    "right": (0x0008, 0x0010),
-    "middle": (0x0020, 0x0040),
-}
-
-
-def handle_mouse_msg(msg):
-    if _u32 is None:
-        return
-    act = msg.get("act")
-    if act == "move":
-        dx = max(-500, min(500, int(msg.get("dx", 0))))
-        dy = max(-500, min(500, int(msg.get("dy", 0))))
-        if dx or dy:
-            _u32.mouse_event(0x0001, dx, dy, 0, 0)
-    elif act == "scroll":
-        dy = max(-1200, min(1200, int(msg.get("dy", 0))))
-        if dy:
-            _u32.mouse_event(0x0800, 0, 0, dy, 0)
-    elif act in ("click", "down", "up"):
-        pair = MOUSE_BTNS.get(msg.get("btn", "left"))
-        if not pair:
-            return
-        if act in ("click", "down"):
-            _u32.mouse_event(pair[0], 0, 0, 0, 0)
-        if act in ("click", "up"):
-            _u32.mouse_event(pair[1], 0, 0, 0, 0)
+    def handle_mouse_msg(_msg):
+        pass
 
 
 LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
@@ -96,7 +155,8 @@ LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
 def generate_icon_png(size=180):
     """Pure-Python anti-aliased 180x180 PNG icon for iOS Add to Home Screen."""
     px_step = 2.0 / size
-    sin_a, cos_a = math.sin(0.66), math.cos(0.66)
+    sin_a = math.sin(0.66)
+    cos_a = math.cos(0.66)
 
     def clamp01(x):
         return 0.0 if x < 0.0 else (1.0 if x > 1.0 else x)
@@ -110,16 +170,19 @@ def generate_icon_png(size=180):
         return min(a, b) - h * h * k * 0.25
 
     def sd_rbox(px, py, bx, by, r):
-        qx, qy = abs(px) - bx + r, abs(py) - by + r
+        qx = abs(px) - bx + r
+        qy = abs(py) - by + r
         return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
 
     def sd_capsule(px, py, ax, ay, bx, by, r):
-        pax, pay, bax, bay = px - ax, py - ay, bx - ax, by - ay
+        pax, pay = px - ax, py - ay
+        bax, bay = bx - ax, by - ay
         h = clamp01((pax * bax + pay * bay) / (bax * bax + bay * bay))
         return math.hypot(pax - bax * h, pay - bay * h) - r
 
     def sd_arc(px, py, cy, radius, thick):
-        au, dv = abs(px), cy - py
+        au = abs(px)
+        dv = cy - py
         if cos_a * au > sin_a * dv:
             return math.hypot(au - radius * sin_a, dv - radius * cos_a) - thick
         return abs(math.hypot(au, dv) - radius) - thick
@@ -148,17 +211,18 @@ def generate_icon_png(size=180):
             g = base_g + (189.0 - base_g) * glow
             b = base_b + (248.0 - base_b) * glow
 
-            aw = max(smooth(sd_arc(u, v, -0.22, 0.22, 0.030)), smooth(sd_arc(u, v, -0.22, 0.37, 0.030)) * 0.72)
+            a1 = smooth(sd_arc(u, v, -0.22, 0.22, 0.030))
+            a2 = smooth(sd_arc(u, v, -0.22, 0.37, 0.030)) * 0.72
+            aw = max(a1, a2)
             if aw > 0.0:
                 r += (56.0 - r) * aw
                 g += (189.0 - g) * aw
                 b += (248.0 - b) * aw
 
-            d_body = smin(
-                sd_rbox(u, v - 0.02, 0.48, 0.21, 0.14),
-                min(sd_capsule(u, v, -0.39, 0.04, -0.54, 0.39, 0.165), sd_capsule(u, v, 0.39, 0.04, 0.54, 0.39, 0.165)),
-                0.13,
-            )
+            d_mid = sd_rbox(u, v - 0.02, 0.48, 0.21, 0.14)
+            d_lg = sd_capsule(u, v, -0.39, 0.04, -0.54, 0.39, 0.165)
+            d_rg = sd_capsule(u, v, 0.39, 0.04, 0.54, 0.39, 0.165)
+            d_body = smin(d_mid, min(d_lg, d_rg), 0.13)
             ab = smooth(d_body)
             if ab > 0.0:
                 shade = 243.0 - max(0.0, v + 0.15) * 18.0
@@ -167,7 +231,8 @@ def generate_icon_png(size=180):
                 b += ((shade + 8.0) - b) * ab
 
                 du, dv = u + 0.32, v - 0.025
-                ad = smooth(min(sd_rbox(du, dv, 0.13, 0.042, 0.016), sd_rbox(du, dv, 0.042, 0.13, 0.016))) * ab
+                d_dp = min(sd_rbox(du, dv, 0.13, 0.042, 0.016), sd_rbox(du, dv, 0.042, 0.13, 0.016))
+                ad = smooth(d_dp) * ab
                 if ad > 0.0:
                     r += (15.0 - r) * ad
                     g += (23.0 - g) * ad
@@ -285,17 +350,18 @@ class SlotManager:
         for i in range(min(preallocate, max_players)):
             self.slots[i] = self._new_entry(vg.VDS4Gamepad(), "ds4", persistent=True)
 
-    def _new_entry(self, pad, mode, persistent=False):
+    @staticmethod
+    def _new_entry(pad, mode, ws=None, cid="", persistent=False, name=""):
         return {
             "pad": pad,
             "mode": mode,
-            "ws": None,
-            "cid": "",
+            "ws": ws,
+            "cid": cid,
             "persistent": persistent,
-            "name": "",
+            "name": name,
             "source": "touch",
             "rtt": None,
-            "state": {"b": [], "a": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+            "state": {"b": [], "a": [0, 0, 0, 0, 0, 0]},
             "last_host_push": 0.0,
         }
 
@@ -374,17 +440,17 @@ class SlotManager:
                 del existing["pad"]
                 existing["pad"] = self._create_pad(target_mode)
                 existing["mode"] = target_mode
+            existing["ws"] = ws
+            existing["cid"] = cid
+            existing["name"] = name
+            existing["source"] = "touch"
+            existing["rtt"] = None
+            existing["state"] = {"b": [], "a": [0, 0, 0, 0, 0, 0]}
             entry = existing
         else:
-            entry = self._new_entry(self._create_pad(target_mode), target_mode, persistent=False)
+            entry = self._new_entry(self._create_pad(target_mode), target_mode, ws=ws, cid=cid, name=name)
             self.slots[chosen] = entry
 
-        entry["ws"] = ws
-        entry["cid"] = cid
-        entry["name"] = name
-        entry["source"] = "touch"
-        entry["rtt"] = None
-        entry["state"] = {"b": [], "a": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}
         entry["pad"].reset()
         entry["pad"].update()
         return chosen, entry["mode"], fallback
@@ -400,7 +466,7 @@ class SlotManager:
         entry["name"] = ""
         entry["source"] = "touch"
         entry["rtt"] = None
-        entry["state"] = {"b": [], "a": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}
+        entry["state"] = {"b": [], "a": [0, 0, 0, 0, 0, 0]}
         if not entry["persistent"]:
             del self.slots[slot_idx]
 
@@ -465,13 +531,15 @@ class SlotManager:
 
         pad.update()
 
-        st = {
-            "b": sorted(buttons),
-            "a": [round(lx, 3), round(ly, 3), round(rx, 3), round(ry, 3), round(lt, 3), round(rt, 3)],
+        prev_b = entry["state"]["b"]
+        next_b = sorted(buttons)
+        next_state = {
+            "b": next_b,
+            "a": [round(lx, 2), round(ly, 2), round(rx, 2), round(ry, 2), round(lt, 2), round(rt, 2)],
         }
-        important = st["b"] != entry["state"]["b"]
-        entry["state"] = st
-        return st, important
+        important = (next_b != prev_b)
+        entry["state"] = next_state
+        return next_state, important
 
     def status_payload(self):
         out = []
@@ -501,7 +569,7 @@ HOST_HTML = """<!doctype html>
 <style>
   * { box-sizing:border-box; }
   body { margin:0; padding:16px; background:#0d1117; color:#e6edf3; font-family:system-ui,sans-serif; }
-  .wrap { max-width:1020px; margin:0 auto; display:grid; grid-template-columns:235px 1fr; gap:16px; align-items:start; }
+  .wrap { max-width:980px; margin:0 auto; display:grid; grid-template-columns:245px 1fr; gap:16px; align-items:start; }
   @media (max-width:740px) { .wrap { grid-template-columns:1fr; } }
   .stack { display:flex; flex-direction:column; gap:14px; }
   .card { background:#161b22; border:1px solid #30363d; border-radius:14px; padding:14px; }
@@ -510,31 +578,35 @@ HOST_HTML = """<!doctype html>
   h1 { margin:0 0 6px; font-size:17px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
   .sub { font-size:12px; color:#8b949e; line-height:1.35; }
   .url { font-family:monospace; font-size:12px; color:#58a6ff; word-break:break-all; }
-  .qr { width:185px; height:185px; border-radius:10px; background:#fff; display:block; margin:10px auto; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:9px; margin-top:10px; }
-  .slot { padding:9px 10px; border-radius:10px; border:1px solid #262c36; background:#0d1117; display:flex; flex-direction:column; gap:6px; }
+  .qr { width:190px; height:190px; border-radius:10px; background:#fff; display:block; margin:10px auto; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; margin-top:10px; }
+  .slot { padding:9px 10px; border-radius:10px; border:1px solid #262c36; background:#0d1117; }
   .slot.plugged:not(.on) { border-color:#38414e; background:#111720; }
-  .slot.on { border-color:var(--pcol, #2ea043); background:#0f1923; }
+  .slot.on { border-color:var(--pcol,#2ea043); background:#0f1916; }
   .slot-head { display:flex; justify-content:space-between; align-items:center; gap:4px; }
   .slot-id { display:flex; align-items:center; gap:6px; min-width:0; }
   .pdot { width:8px; height:8px; border-radius:50%; background:#38414e; flex-shrink:0; }
-  .on .pdot { background:var(--pcol, #3fb950); box-shadow:0 0 8px var(--pcol, #3fb950); }
-  .pname { font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .slot.on .pdot { background:var(--pcol,#3fb950); }
+  .pname { font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .badges { display:flex; align-items:center; gap:4px; flex-shrink:0; }
   .badge { font-size:10px; padding:2px 6px; border-radius:99px; background:#262c36; color:#c9d1d9; text-transform:uppercase; font-weight:700; }
   .badge.ping-good { background:#132a1d; color:#7ee787; text-transform:none; }
-  .badge.ping-mid { background:#2e2410; color:#e3b341; text-transform:none; }
-  .badge.ping-bad { background:#321618; color:#ff7b72; text-transform:none; }
-  .on .badge.mode { background:#1f6feb; color:#fff; }
-  .minipad { width:100%; height:62px; display:block; background:#0b0f14; border:1px solid #21262d; border-radius:8px; }
-  .minipad .mp-shape { fill:#21262d; stroke:#38414e; stroke-width:1.2; transition:fill 0.04s; }
-  .minipad .mp-ring { fill:#141a22; stroke:#38414e; stroke-width:1.2; }
-  .minipad .mp-knob { fill:#6e7681; }
-  .minipad .mp-lit { fill:var(--pcol, #58a6ff) !important; stroke:#fff !important; }
-  .slot-foot { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:11px; color:#8b949e; }
+  .badge.ping-mid { background:#2e240d; color:#e3b341; text-transform:none; }
+  .badge.ping-bad { background:#341517; color:#ff7b72; text-transform:none; }
+  .slot.on .badge.mode { background:#1f6feb; color:#fff; }
+  .minipad { width:100%; height:54px; display:block; margin-top:6px; }
+  .mp-btn { fill:#212833; stroke:#38414e; stroke-width:1.2; transition:fill 0.04s; }
+  .mp-btn.lit { fill:var(--pcol,#58a6ff); stroke:#fff; }
+  .mp-well { fill:#0b0f14; stroke:#38414e; stroke-width:1.2; }
+  .mp-knob { fill:#8b949e; }
+  .mp-knob.lit { fill:var(--pcol,#58a6ff); }
+  .slot-foot { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:6px; font-size:11px; color:#8b949e; }
   .row { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
   .spacer { flex:1; }
-  button { padding:7px 11px; border-radius:8px; border:1px solid #30363d; background:#21262d; color:#e6edf3; cursor:pointer; font-size:12px; font-weight:600; }
+  button {
+    padding:7px 11px; border-radius:8px; border:1px solid #30363d;
+    background:#21262d; color:#e6edf3; cursor:pointer; font-size:12px; font-weight:600;
+  }
   button:hover { background:#30363d; }
   button.active { background:#1f6feb; border-color:#58a6ff; color:#fff; }
   button.del, button.danger { border-color:#f85149; color:#ff7b72; }
@@ -565,7 +637,7 @@ HOST_HTML = """<!doctype html>
       <div id="msg"></div>
     </div>
     <div class="card">
-      <h1><span>Controllers & Live Monitor</span> <span class="badge" id="countBadge">0 / __MAX_PLAYERS__</span></h1>
+      <h1><span>Controllers</span> <span class="badge" id="countBadge">0 / __MAX_PLAYERS__</span></h1>
       <div class="row" style="margin-top:4px">
         <div id="driverBtns" style="display:flex;flex-wrap:wrap;gap:6px">
           <button data-d="ds4">DS4 (8P+)</button>
@@ -598,63 +670,70 @@ function note(text) {
   setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, 2400);
 }
 function renderGlyphBtns() {
-  document.querySelectorAll('#glyphBtns button').forEach(btn => btn.classList.toggle('active', btn.dataset.g === selectedGlyphs));
+  document.querySelectorAll('#glyphBtns button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.g === selectedGlyphs);
+  });
 }
 function renderDriverBtns() {
-  document.querySelectorAll('#driverBtns button').forEach(btn => btn.classList.toggle('active', btn.dataset.d === selectedDriver));
+  document.querySelectorAll('#driverBtns button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.d === selectedDriver);
+  });
 }
 
 function miniPadSvg(slot) {
-  return `<svg class="minipad" data-pad="${slot}" viewBox="0 0 180 76">
-    <rect class="mp-shape" data-btn="lt" x="8" y="4" width="24" height="10" rx="4"/>
-    <rect class="mp-shape" data-btn="lb" x="36" y="4" width="24" height="10" rx="4"/>
-    <rect class="mp-shape" data-btn="rb" x="120" y="4" width="24" height="10" rx="4"/>
-    <rect class="mp-shape" data-btn="rt" x="148" y="4" width="24" height="10" rx="4"/>
-    <circle class="mp-ring" cx="34" cy="37" r="14"/>
-    <circle class="mp-knob" data-stick="l" cx="34" cy="37" r="5.5"/>
-    <rect class="mp-shape" data-btn="up" x="59" y="42" width="8" height="9" rx="2"/>
-    <rect class="mp-shape" data-btn="down" x="59" y="59" width="8" height="9" rx="2"/>
-    <rect class="mp-shape" data-btn="left" x="50" y="51" width="9" height="8" rx="2"/>
-    <rect class="mp-shape" data-btn="right" x="67" y="51" width="9" height="8" rx="2"/>
-    <rect class="mp-shape" data-btn="back" x="77" y="23" width="11" height="6" rx="3"/>
-    <rect class="mp-shape" data-btn="start" x="92" y="23" width="11" height="6" rx="3"/>
-    <circle class="mp-ring" cx="114" cy="54" r="12"/>
-    <circle class="mp-knob" data-stick="r" cx="114" cy="54" r="4.5"/>
-    <circle class="mp-shape" data-btn="y" cx="148" cy="27" r="5.5"/>
-    <circle class="mp-shape" data-btn="x" cx="136" cy="39" r="5.5"/>
-    <circle class="mp-shape" data-btn="b" cx="160" cy="39" r="5.5"/>
-    <circle class="mp-shape" data-btn="a" cx="148" cy="51" r="5.5"/>
+  return `<svg class="minipad" data-pad="${slot}" viewBox="0 0 160 66">
+    <rect class="mp-btn" data-b="lt" x="8" y="3" width="22" height="7" rx="3"/>
+    <rect class="mp-btn" data-b="lb" x="34" y="3" width="22" height="7" rx="3"/>
+    <rect class="mp-btn" data-b="rb" x="104" y="3" width="22" height="7" rx="3"/>
+    <rect class="mp-btn" data-b="rt" x="130" y="3" width="22" height="7" rx="3"/>
+    <circle class="mp-well" cx="27" cy="31" r="13"/>
+    <circle class="mp-knob" data-stick="l" cx="27" cy="31" r="6"/>
+    <rect class="mp-btn" data-b="up" x="51" y="36" width="6" height="8" rx="1.5"/>
+    <rect class="mp-btn" data-b="down" x="51" y="50" width="6" height="8" rx="1.5"/>
+    <rect class="mp-btn" data-b="left" x="43" y="44" width="8" height="6" rx="1.5"/>
+    <rect class="mp-btn" data-b="right" x="57" y="44" width="8" height="6" rx="1.5"/>
+    <rect class="mp-btn" data-b="back" x="68" y="25" width="10" height="6" rx="3"/>
+    <rect class="mp-btn" data-b="start" x="82" y="25" width="10" height="6" rx="3"/>
+    <circle class="mp-well" cx="104" cy="46" r="12"/>
+    <circle class="mp-knob" data-stick="r" cx="104" cy="46" r="5.5"/>
+    <circle class="mp-btn" data-b="y" cx="136" cy="20" r="5.5"/>
+    <circle class="mp-btn" data-b="x" cx="125" cy="31" r="5.5"/>
+    <circle class="mp-btn" data-b="b" cx="147" cy="31" r="5.5"/>
+    <circle class="mp-btn" data-b="a" cx="136" cy="42" r="5.5"/>
   </svg>`;
 }
 
 function updateMiniPad(slot, st) {
-  const svg = document.querySelector(`.minipad[data-pad="${slot}"]`);
+  const svg = document.querySelector(`svg[data-pad="${slot}"]`);
   if (!svg || !st) return;
-  const bset = new Set(st.b || []);
-  const a = st.a || [0, 0, 0, 0, 0, 0];
-  svg.querySelectorAll('[data-btn]').forEach(el => {
-    const k = el.dataset.btn;
-    const on = bset.has(k) || (k === 'lt' && a[4] > 0.1) || (k === 'rt' && a[5] > 0.1);
-    el.classList.toggle('mp-lit', on);
+  const set = new Set(st.b || []);
+  const a = st.a || [0,0,0,0,0,0];
+  if (a[4] > 0.1) set.add("lt");
+  if (a[5] > 0.1) set.add("rt");
+  svg.querySelectorAll('[data-b]').forEach(el => {
+    el.classList.toggle('lit', set.has(el.dataset.b));
   });
-  const ls = svg.querySelector('[data-stick="l"]');
-  if (ls) {
-    ls.setAttribute('cx', (34 + a[0] * 8).toFixed(1));
-    ls.setAttribute('cy', (37 - a[1] * 8).toFixed(1));
-    ls.classList.toggle('mp-lit', Math.hypot(a[0], a[1]) > 0.08 || bset.has('l3'));
+  const lk = svg.querySelector('[data-stick="l"]');
+  if (lk) {
+    lk.setAttribute('cx', (27 + a[0] * 7).toFixed(1));
+    lk.setAttribute('cy', (31 - a[1] * 7).toFixed(1));
+    lk.classList.toggle('lit', Math.hypot(a[0], a[1]) > 0.1 || set.has('l3'));
   }
-  const rs = svg.querySelector('[data-stick="r"]');
-  if (rs) {
-    rs.setAttribute('cx', (114 + a[2] * 7).toFixed(1));
-    rs.setAttribute('cy', (54 - a[3] * 7).toFixed(1));
-    rs.classList.toggle('mp-lit', Math.hypot(a[2], a[3]) > 0.08 || bset.has('r3'));
+  const rk = svg.querySelector('[data-stick="r"]');
+  if (rk) {
+    rk.setAttribute('cx', (104 + a[2] * 6.5).toFixed(1));
+    rk.setAttribute('cy', (46 - a[3] * 6.5).toFixed(1));
+    rk.classList.toggle('lit', Math.hypot(a[2], a[3]) > 0.1 || set.has('r3'));
   }
 }
 
 function updatePingBadge(slot, rtt) {
   const el = document.querySelector(`[data-ping="${slot}"]`);
   if (!el) return;
-  if (rtt === null || rtt === undefined) { el.style.display = "none"; return; }
+  if (rtt === null || rtt === undefined) {
+    el.style.display = "none";
+    return;
+  }
   el.style.display = "inline-block";
   el.textContent = rtt + "ms";
   el.className = "badge " + (rtt < 25 ? "ping-good" : (rtt < 60 ? "ping-mid" : "ping-bad"));
@@ -670,8 +749,14 @@ function applyStatusPayload(data) {
   const room = data.room || {};
   if (room.key) currentRoomKey = room.key;
   if (room.label) currentRoomLabel = room.label;
-  if (room.glyphs) { selectedGlyphs = room.glyphs; renderGlyphBtns(); }
-  if (data.driver_mode) { selectedDriver = data.driver_mode; renderDriverBtns(); }
+  if (room.glyphs) {
+    selectedGlyphs = room.glyphs;
+    renderGlyphBtns();
+  }
+  if (data.driver_mode) {
+    selectedDriver = data.driver_mode;
+    renderDriverBtns();
+  }
   document.getElementById('activeRoom').textContent = (room.label || 'Full Pad') + ' · ' + (room.glyphs || 'nintendo');
 
   const connectedCount = data.slots.filter(s => s.connected).length;
@@ -734,61 +819,89 @@ function applyStatusPayload(data) {
     parts.push(`<button class="push-btn ${cls}" data-key="${esc(key)}" data-label="${esc(label)}">${esc(label)}</button>`);
   }
   qp.innerHTML = parts.join('');
-  qp.querySelectorAll('.push-btn').forEach(b => { b.onclick = () => pushLayout(b.dataset.key, b.dataset.label); });
-  qp.querySelectorAll('button.del').forEach(b => { b.onclick = () => deletePreset(b.dataset.del); });
+  qp.querySelectorAll('.push-btn').forEach(b => {
+    b.onclick = () => pushLayout(b.dataset.key, b.dataset.label);
+  });
+  qp.querySelectorAll('button.del').forEach(b => {
+    b.onclick = () => deletePreset(b.dataset.del);
+  });
 }
 
 async function setDriverMode(mode, silent = false) {
   selectedDriver = mode;
   renderDriverBtns();
   const res = await fetch('/api/driver-mode', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode })
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode })
   });
-  if (res.ok && !silent) { note('Virtual controller driver set to ' + mode.toUpperCase()); refresh(); }
+  if (res.ok && !silent) {
+    note('Virtual controller driver set to ' + mode.toUpperCase());
+    refresh();
+  }
 }
 
 document.querySelectorAll('#glyphBtns button').forEach(btn => {
   btn.onclick = async () => {
     selectedGlyphs = btn.dataset.g;
     renderGlyphBtns();
-    await setDriverMode(selectedGlyphs === 'xbox' ? 'x360' : 'ds4', true);
+    const targetDriver = selectedGlyphs === 'xbox' ? 'x360' : 'ds4';
+    await setDriverMode(targetDriver, true);
     await pushLayout(currentRoomKey, currentRoomLabel);
   };
 });
-document.querySelectorAll('#driverBtns button').forEach(btn => { btn.onclick = () => setDriverMode(btn.dataset.d, false); });
+
+document.querySelectorAll('#driverBtns button').forEach(btn => {
+  btn.onclick = () => setDriverMode(btn.dataset.d, false);
+});
 
 async function pushLayout(key, label) {
   currentRoomKey = key;
   currentRoomLabel = label;
   const res = await fetch('/api/room-layout', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ key, glyphs: selectedGlyphs, label })
   });
-  if (res.ok) { note('Pushed "' + label + '" (' + selectedGlyphs.toUpperCase() + ') to all phones'); refresh(); }
+  if (res.ok) {
+    note('Pushed "' + label + '" (' + selectedGlyphs.toUpperCase() + ') to all phones');
+    refresh();
+  }
 }
 
 async function kickPlayer(slotNum) {
-  await fetch('/api/kick', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: slotNum }) });
+  await fetch('/api/kick', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slot: slotNum })
+  });
   note('Cleared Player ' + slotNum);
   refresh();
 }
+
 async function deletePreset(name) {
   if (!confirm('Delete PC preset "' + name + '"?')) return;
   await fetch('/api/layouts?name=' + encodeURIComponent(name), { method: 'DELETE' });
   refresh();
 }
+
 async function prealloc() {
   await fetch('/api/preallocate', { method: 'POST' });
   note('Pre-plugged 8 DS4 slots for emulators');
   refresh();
 }
+
 async function unplugAll() {
   await fetch('/api/unplug-all', { method: 'POST' });
   note('Unplugged all virtual controllers');
   refresh();
 }
+
 async function refresh() {
-  try { applyStatusPayload(await (await fetch('/api/status')).json()); } catch {}
+  try {
+    const res = await fetch('/api/status');
+    applyStatusPayload(await res.json());
+  } catch {}
 }
 
 function connectHostWs() {
@@ -902,7 +1015,8 @@ def make_app(manager: SlotManager, pair_url: str):
         )
         qr.add_data(data)
         qr.make(fit=True)
-        return web.Response(body=qr.make_image().to_string(), content_type="image/svg+xml")
+        svg_bytes = qr.make_image().to_string()
+        return web.Response(body=svg_bytes, content_type="image/svg+xml")
 
     async def api_status(_request):
         return web.json_response(build_status())
@@ -912,6 +1026,7 @@ def make_app(manager: SlotManager, pair_url: str):
             body = await request.json()
         except Exception:
             return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
         mode = body.get("mode", "ds4")
         if mode not in ("ds4", "x360", "auto"):
             return web.json_response({"ok": False, "error": "Invalid driver mode"}, status=400)
@@ -921,7 +1036,13 @@ def make_app(manager: SlotManager, pair_url: str):
         for idx, entry in updated:
             try:
                 await entry["ws"].send_json(
-                    {"t": "assigned", "slot": idx, "mode": entry["mode"], "max_players": manager.max_players, "fallback": False}
+                    {
+                        "t": "assigned",
+                        "slot": idx,
+                        "mode": entry["mode"],
+                        "max_players": manager.max_players,
+                        "fallback": False,
+                    }
                 )
             except Exception:
                 pass
@@ -936,6 +1057,7 @@ def make_app(manager: SlotManager, pair_url: str):
             body = await request.json()
         except Exception:
             return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
         name = str(body.get("name", "")).strip()[:40]
         controls = body.get("controls")
         if not name:
@@ -987,7 +1109,15 @@ def make_app(manager: SlotManager, pair_url: str):
                 label = BUILTIN_LABELS[key]
                 controls = None
 
-        room_state.update({"pushed": True, "key": key, "glyphs": glyphs, "label": label, "controls": controls})
+        room_state.update(
+            {
+                "pushed": True,
+                "key": key,
+                "glyphs": glyphs,
+                "label": label,
+                "controls": controls,
+            }
+        )
         print(f"[*] Room layout pushed: {label} ({glyphs})")
         await broadcast({"t": "room_layout", "initial": False, **room_state})
         await notify_host_status()
@@ -1133,7 +1263,13 @@ def make_app(manager: SlotManager, pair_url: str):
                         assigned_slot = slot_idx
                         print(f"[+] Player {slot_idx + 1} ({name or 'Phone'}) connected ({actual_mode.upper()})")
                         await ws.send_json(
-                            {"t": "assigned", "slot": slot_idx, "mode": actual_mode, "max_players": manager.max_players, "fallback": fallback}
+                            {
+                                "t": "assigned",
+                                "slot": slot_idx,
+                                "mode": actual_mode,
+                                "max_players": manager.max_players,
+                                "fallback": fallback,
+                            }
                         )
                         await notify_host_status()
         finally:

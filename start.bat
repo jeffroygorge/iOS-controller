@@ -6,15 +6,18 @@ cd /d "%~dp0"
 set "REPO=jeffroygorge/iOS-controller"
 set "BRANCH=main"
 
-:: 0. Auto-update from GitHub (fails safely if offline)
+:: 0. Close any previously running PadBridge server so updates apply cleanly
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'python' -and $_.CommandLine -match 'server\.py' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+
+:: 1. Auto-update from GitHub (fails safely if offline)
 if exist ".git" (
     where git >nul 2>&1
     if not errorlevel 1 (
-        echo [0/3] Pulling latest updates from GitHub...
+        echo [1/4] Pulling latest updates from GitHub...
         git pull --ff-only
     )
-) else if not "%REPO%"=="YOUR_USERNAME/YOUR_REPO" (
-    echo [0/3] Checking GitHub for updates...
+) else (
+    echo [1/4] Checking GitHub ^(%REPO%^) for updates...
     curl -fsSL --connect-timeout 3 --max-time 8 "https://raw.githubusercontent.com/%REPO%/%BRANCH%/server.py" -o "server.py.tmp" 2>nul && move /y "server.py.tmp" "server.py" >nul
     curl -fsSL --connect-timeout 3 --max-time 8 "https://raw.githubusercontent.com/%REPO%/%BRANCH%/index.html" -o "index.html.tmp" 2>nul && move /y "index.html.tmp" "index.html" >nul
     if exist "server.py.tmp" del "server.py.tmp" >nul 2>&1
@@ -28,7 +31,7 @@ if not exist "server.py" (
     exit /b 1
 )
 
-:: 1. Locate a real python.exe (skipping Windows Store alias stub)
+:: 2. Locate a real python.exe (skipping Windows Store alias stub)
 set "PY="
 for /f "delims=" %%I in ('python -c "import sys; print(sys.executable)" 2^>nul') do set "PY=%%I"
 if not defined PY (
@@ -41,7 +44,7 @@ if not defined PY (
 )
 
 if not defined PY (
-    echo [1/3] Python not found. Installing Python 3.12 via winget...
+    echo [2/4] Python not found. Installing Python 3.12 via winget...
     where winget >nul 2>&1
     if errorlevel 1 (
         echo [ERROR] winget is not available. Install Python 3 from https://www.python.org/downloads/
@@ -68,10 +71,10 @@ if not defined PY (
     )
 )
 
-:: 2. Check and install Python packages (pinning vgamepad==0.1.0 to avoid broken 0.2.0 wheel)
+:: 3. Check and install Python packages (pinning vgamepad==0.1.0 to avoid broken 0.2.0 wheel)
 "%PY%" -c "import aiohttp, vgamepad, qrcode" >nul 2>&1
 if errorlevel 1 (
-    echo [2/3] Installing required packages ^(aiohttp, vgamepad 0.1.0, qrcode^)...
+    echo [3/4] Installing required packages ^(aiohttp, vgamepad 0.1.0, qrcode^)...
     echo       NOTE: If a ViGEmBus driver installer pops up ^(check your taskbar^), click through to finish it.
     "%PY%" -m pip install --upgrade pip
     "%PY%" -m pip install aiohttp qrcode
@@ -85,19 +88,19 @@ if errorlevel 1 (
     )
 )
 
-:: 3. Check and add Windows Firewall rule (Private & Public LAN only)
+:: 4. Check and add Windows Firewall rule (Private & Public LAN only)
 netsh advfirewall firewall show rule name="PadBridge-8080-LAN" >nul 2>&1
 if errorlevel 1 (
-    echo [3/3] Adding Windows Firewall rule for port 8080 ^(Private ^& Public LAN^)...
+    echo [4/4] Adding Windows Firewall rule for port 8080 ^(Private ^& Public LAN^)...
     echo       Click "Yes" on the Windows Administrator prompt.
     powershell -NoProfile -Command "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -Command New-NetFirewallRule -DisplayName PadBridge-8080-LAN -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private,Public -RemoteAddress LocalSubnet -Action Allow'"
 )
 
-:: 4. Launch PadBridge and open the PC Host Dashboard
+:: 5. Launch PadBridge and open the PC Host Dashboard
 echo.
-echo Launching PadBridge ^(8 pre-allocated DS4 slots^)...
+echo Launching PadBridge ^(up to 8 players, plug-on-connect^)...
 start "" /b cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:8080/host"
-"%PY%" server.py --max-players 8 --preallocate 8
+"%PY%" server.py --max-players 8
 
 if errorlevel 1 (
     echo.

@@ -13,164 +13,76 @@
 <title>PadBridge</title>
 <style>
   :root {
-    --bg: #0b0f14;
-    --dot-grid: rgba(255,255,255,.045);
-    --ctrl-bg: rgba(33, 40, 51, 0.88);
-    --stick-bg: rgba(22, 27, 34, 0.78);
-    --tile-bg: rgba(24, 30, 39, 0.90);
-    --panel-bg: #161b22;
-    --border: #30363d;
-    --text: #e6edf3;
-    --slot-color: #58a6ff;
-    --glow: 18px;
+    --bg: #0b0f14; --dot-grid: rgba(255,255,255,.045); --ctrl-bg: rgba(33,40,51,.88);
+    --stick-bg: rgba(22,27,34,.78); --tile-bg: rgba(24,30,39,.90); --panel-bg: #161b22;
+    --border: #30363d; --text: #e6edf3; --slot-color: #58a6ff; --glow: 18px;
   }
-  body[data-theme="oled"] {
-    --bg: #000000;
-    --dot-grid: rgba(255,255,255,.025);
-    --ctrl-bg: rgba(14, 16, 20, 0.92);
-    --stick-bg: rgba(10, 12, 16, 0.90);
-    --tile-bg: rgba(10, 12, 16, 0.94);
-    --panel-bg: #0b0d11;
-    --border: #22262e;
-  }
-  body[data-theme="gamecube"] {
-    --bg: #161230;
-    --dot-grid: rgba(196,181,253,.07);
-    --ctrl-bg: rgba(42, 35, 84, 0.90);
-    --stick-bg: rgba(30, 24, 62, 0.84);
-    --tile-bg: rgba(32, 26, 68, 0.90);
-    --panel-bg: #1d1840;
-    --border: #433878;
-  }
-  body[data-theme="classic"] {
-    --bg: #202329;
-    --dot-grid: rgba(255,255,255,.05);
-    --ctrl-bg: rgba(54, 59, 68, 0.92);
-    --stick-bg: rgba(39, 43, 50, 0.86);
-    --tile-bg: rgba(45, 50, 58, 0.92);
-    --panel-bg: #272b33;
-    --border: #4b5263;
-  }
-  body[data-theme="neon"] {
-    --bg: #080612;
-    --dot-grid: rgba(167,139,250,.08);
-    --ctrl-bg: rgba(18, 14, 34, 0.88);
-    --stick-bg: rgba(14, 10, 28, 0.84);
-    --tile-bg: rgba(16, 12, 32, 0.92);
-    --panel-bg: #120e24;
-    --border: #3d2c6d;
-    --glow: 26px;
-  }
+  body[data-theme="oled"] { --bg:#000; --dot-grid:rgba(255,255,255,.025); --ctrl-bg:rgba(14,16,20,.92); --stick-bg:rgba(10,12,16,.9); --tile-bg:rgba(10,12,16,.94); --panel-bg:#0b0d11; --border:#22262e; }
+  body[data-theme="gamecube"] { --bg:#161230; --dot-grid:rgba(196,181,253,.07); --ctrl-bg:rgba(42,35,84,.9); --stick-bg:rgba(30,24,62,.84); --tile-bg:rgba(32,26,68,.9); --panel-bg:#1d1840; --border:#433878; }
+  body[data-theme="classic"] { --bg:#202329; --dot-grid:rgba(255,255,255,.05); --ctrl-bg:rgba(54,59,68,.92); --stick-bg:rgba(39,43,50,.86); --tile-bg:rgba(45,50,58,.92); --panel-bg:#272b33; --border:#4b5263; }
+  body[data-theme="neon"] { --bg:#080612; --dot-grid:rgba(167,139,250,.08); --ctrl-bg:rgba(18,14,34,.88); --stick-bg:rgba(14,10,28,.84); --tile-bg:rgba(16,12,32,.92); --panel-bg:#120e24; --border:#3d2c6d; --glow:26px; }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
     background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif;
-    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-    overscroll-behavior: none;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
   }
-  #slotStrip {
-    position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 35;
-    background: var(--slot-color); opacity: 0.75; pointer-events: none;
-  }
+  #slotStrip { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 35; background: var(--slot-color); opacity: 0.75; pointer-events: none; }
   #canvas {
-    position: fixed;
-    top: env(safe-area-inset-top, 0px);
-    right: env(safe-area-inset-right, 0px);
-    bottom: env(safe-area-inset-bottom, 0px);
-    left: env(safe-area-inset-left, 0px);
-    overflow: hidden;
-    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
-    background-size: 24px 24px;
+    position: fixed; top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
+    bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px); overflow: hidden;
+    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px); background-size: 24px 24px;
   }
   #canvas.edit-grid {
-    background-image:
-      linear-gradient(to right, rgba(88,166,255,.09) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(88,166,255,.09) 1px, transparent 1px);
+    background-image: linear-gradient(to right, rgba(88,166,255,.09) 1px, transparent 1px), linear-gradient(to bottom, rgba(88,166,255,.09) 1px, transparent 1px);
     background-size: 2% 2%;
   }
 
-  /* Play Mode Menu Pill */
   #menuPill {
-    position: fixed; top: max(8px, calc(env(safe-area-inset-top, 0px) + 6px));
-    left: 50%; transform: translateX(-50%);
-    z-index: 32; display: flex; align-items: center; gap: 7px;
-    min-height: 36px; padding: 6px 14px; border-radius: 999px;
-    background: rgba(20, 26, 35, 0.92);
-    border: 1px solid var(--slot-color); color: #e6edf3;
-    font-size: 13px; font-weight: 700; cursor: pointer;
-    box-shadow: 0 3px 10px rgba(0,0,0,.45);
+    position: fixed; top: max(8px, calc(env(safe-area-inset-top, 0px) + 6px)); left: 50%; transform: translateX(-50%);
+    z-index: 32; display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 14px; border-radius: 999px;
+    background: rgba(20,26,35,.92); border: 1px solid var(--slot-color); color: #e6edf3; font-size: 13px; font-weight: 700;
+    cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.45);
   }
   #menuPill.hidden { display: none; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: #f85149; flex-shrink: 0; }
   .dot.ok { background: var(--slot-color); }
 
-  /* Physical Controller Passthrough Overlay */
-  #hwOverlay {
-    position: fixed; inset: 0; z-index: 25;
-    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-    background: var(--bg); text-align: center; padding: 24px;
+  #hwOverlay, #portraitHint {
+    position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; text-align: center; padding: 24px;
   }
-  #hwOverlay.visible { display: flex; }
-  .hw-badge {
-    padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    background: rgba(63,185,80,.16); border: 1px solid #2ea043; color: #7ee787;
-  }
+  #hwOverlay { z-index: 25; background: var(--bg); }
+  #portraitHint { z-index: 50; background: rgba(11,15,20,.92); }
+  #hwOverlay.visible, #portraitHint.visible { display: flex; }
+  .hw-badge { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(63,185,80,.16); border: 1px solid #2ea043; color: #7ee787; }
   .hw-name { font-size: 16px; font-weight: 700; max-width: 85vw; }
   .hw-live { font-size: 12px; color: #8b949e; font-family: monospace; min-height: 18px; }
+  #portraitHint .rot-icon { font-size: 38px; opacity: 0.9; }
 
-  /* Couch Trackpad Mode Overlay */
   #trackpadOverlay {
-    position: fixed; inset: 0; z-index: 48; display: none; flex-direction: column;
-    background: var(--bg);
+    position: fixed; inset: 0; z-index: 48; display: none; flex-direction: column; background: var(--bg);
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   }
   #trackpadOverlay.visible { display: flex; }
-  .tp-top {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--panel-bg);
-  }
+  .tp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--panel-bg); }
   .tp-sens { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #8b949e; }
   .tp-sens input { width: 100px; accent-color: #58a6ff; }
-  #tpSurface {
-    flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
-    background-image: radial-gradient(var(--dot-grid) 1.2px, transparent 1.2px);
-    background-size: 22px 22px; touch-action: none;
-  }
-  .tp-hint {
-    text-align: center; color: #8b949e; font-size: 13px; line-height: 1.5;
-    pointer-events: none; opacity: 0.72; padding: 12px;
-  }
-  .tp-btns {
-    display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 8px;
-    padding: 8px 12px 10px; background: var(--panel-bg); border-top: 1px solid var(--border);
-  }
+  #tpSurface { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; background-image: radial-gradient(var(--dot-grid) 1.2px, transparent 1.2px); background-size: 22px 22px; touch-action: none; }
+  .tp-hint { text-align: center; color: #8b949e; font-size: 13px; line-height: 1.5; pointer-events: none; opacity: 0.72; padding: 12px; }
+  .tp-btns { display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 8px; padding: 8px 12px 10px; background: var(--panel-bg); border-top: 1px solid var(--border); }
   .tp-btns button { padding: 14px 8px; font-size: 13px; font-weight: 700; }
   .tp-btns button.held { background: #1f6feb; border-color: #58a6ff; color: #fff; }
 
-  /* Portrait Rotation Hint */
-  #portraitHint {
-    position: fixed; inset: 0; z-index: 50;
-    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-    background: rgba(11, 15, 20, 0.92); text-align: center; padding: 24px;
-  }
-  #portraitHint.visible { display: flex; }
-  #portraitHint .rot-icon { font-size: 38px; opacity: 0.9; }
-
-  /* Toast */
   #toast {
-    position: fixed; top: max(54px, calc(env(safe-area-inset-top, 0px) + 50px));
-    left: 50%; transform: translateX(-50%);
-    z-index: 70; background: #1f6feb; color: #fff;
-    padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    position: fixed; top: max(54px, calc(env(safe-area-inset-top, 0px) + 50px)); left: 50%; transform: translateX(-50%);
+    z-index: 70; background: #1f6feb; color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
     opacity: 0; pointer-events: none; transition: opacity 0.18s ease; white-space: nowrap;
   }
   #toast.show { opacity: 1; }
 
-  button, select, input[type="text"] {
-    background: #212833; color: #e6edf3; border: 1px solid #38414e;
-    border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 600;
-  }
+  button, select, input[type="text"] { background: #212833; color: #e6edf3; border: 1px solid #38414e; border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 600; }
   button, select { white-space: nowrap; cursor: pointer; }
   button.pill { border-radius: 999px; }
   button.primary { background: #1f6feb; border-color: #388bfd; }
@@ -179,20 +91,10 @@
   button.danger { background: #b62324; border-color: #f85149; }
   button.toggle-on { background: #132a1d; border-color: #2ea043; color: #7ee787; }
 
-  /* Play Mode Essentials Drawer */
-  #menuModal, #qrModal {
-    position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 60;
-    display: none; align-items: center; justify-content: center; padding: 14px;
-  }
+  #menuModal, #qrModal { position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 60; display: none; align-items: center; justify-content: center; padding: 14px; }
   #menuModal.visible, #qrModal.visible { display: flex; }
-  #menuCard, #qrCard {
-    background: var(--panel-bg); border: 1px solid var(--border); border-radius: 16px;
-    padding: 15px; width: min(420px, 94vw); max-height: 92dvh; overflow-y: auto;
-  }
-  .modal-head {
-    display: flex; justify-content: space-between; align-items: center; gap: 10px;
-    margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #262c36;
-  }
+  #menuCard, #qrCard { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 16px; padding: 15px; width: min(420px, 94vw); max-height: 92dvh; overflow-y: auto; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #262c36; }
   .brand-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .brand-line svg { width: 26px; height: 26px; border-radius: 6px; flex-shrink: 0; }
   .status-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; min-width: 0; }
@@ -207,12 +109,9 @@
   #nintSwapRow { margin-top: 10px; display: none; }
   #nintSwapBtn { width: 100%; font-size: 12px; }
 
-  /* Centered Slim Edit Bar */
   #editBar {
-    position: fixed; left: 50%; transform: translateX(-50%);
-    z-index: 40; display: none; align-items: center; gap: 5px;
-    padding: 4px 6px; border-radius: 999px;
-    background: rgba(20, 26, 35, 0.94); border: 1px solid #38414e;
+    position: fixed; left: 50%; transform: translateX(-50%); z-index: 40; display: none; align-items: center; gap: 5px;
+    padding: 4px 6px; border-radius: 999px; background: rgba(20,26,35,.94); border: 1px solid #38414e;
     box-shadow: 0 4px 16px rgba(0,0,0,.55); max-width: 96vw;
   }
   #editBar.visible { display: flex; }
@@ -220,24 +119,16 @@
   #editBar.bottom { bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) + 4px)); }
   #editBar button { border-radius: 999px; padding: 6px 10px; font-size: 11px; }
 
-  /* + Add Popover */
-  #addMenu {
-    position: fixed; z-index: 45; display: none; flex-direction: column; gap: 6px;
-    background: #161b22; border: 1px solid #38414e; border-radius: 14px;
-    padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.6); min-width: 132px;
-  }
+  #addMenu { position: fixed; z-index: 45; display: none; flex-direction: column; gap: 6px; background: #161b22; border: 1px solid #38414e; border-radius: 14px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.6); min-width: 132px; }
   #addMenu.visible { display: flex; }
   #addMenu.top { top: max(48px, calc(env(safe-area-inset-top, 0px) + 46px)); }
   #addMenu.bottom { bottom: max(48px, calc(env(safe-area-inset-bottom, 0px) + 46px)); }
   #addMenu button { text-align: left; }
 
-  /* Smart Opposite-Side Inspector */
   #inspector {
-    position: fixed; top: 50%; transform: translateY(-50%); z-index: 42;
-    display: none; flex-direction: column; gap: 8px;
-    width: min(264px, 46vw); max-height: 78dvh; overflow-y: auto;
-    background: #151b24; border: 1px solid #d29922; border-radius: 14px; padding: 10px;
-    box-shadow: 0 10px 28px rgba(0,0,0,.65);
+    position: fixed; top: 50%; transform: translateY(-50%); z-index: 42; display: none; flex-direction: column; gap: 8px;
+    width: min(264px, 46vw); max-height: 78dvh; overflow-y: auto; background: #151b24; border: 1px solid #d29922;
+    border-radius: 14px; padding: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.65);
   }
   #inspector.visible { display: flex; }
   #inspector.dock-left { left: max(10px, calc(env(safe-area-inset-left, 0px) + 6px)); right: auto; }
@@ -256,107 +147,65 @@
   .swatch.auto-swatch { background: conic-gradient(#3fb950 0 90deg, #f85149 90deg 180deg, #58a6ff 180deg 270deg, #d29922 270deg 360deg); }
   .swatch.picked { border-color: #fff; transform: scale(1.14); }
 
-  /* Controls */
   .ctrl {
     position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-weight: 800; letter-spacing: 0.4px; line-height: 1.05;
-    background: var(--ctrl-bg); border: 2px solid var(--accent, #58a6ff);
-    color: #f0f6fc; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.4);
-    transition: transform 0.04s ease, background 0.04s ease;
-    text-align: center;
+    font-weight: 800; letter-spacing: 0.4px; line-height: 1.05; background: var(--ctrl-bg);
+    border: 2px solid var(--accent, #58a6ff); color: #f0f6fc;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.4);
+    transition: transform 0.04s ease, background 0.04s ease; text-align: center;
   }
   .ctrl.shape-circle { border-radius: 50%; }
   .ctrl.shape-pill { border-radius: 999px; }
   .ctrl.shape-rect { border-radius: 14px; }
-  .ctrl.shape-tile {
-    border-radius: 0; border-width: 1px;
-    background: var(--tile-bg);
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
-  }
-  .ctrl.active {
-    background: var(--accent, #58a6ff); color: #0b0f14;
-    transform: scale(0.95); box-shadow: 0 0 var(--glow) var(--accent, #58a6ff);
-  }
+  .ctrl.shape-tile { border-radius: 0; border-width: 1px; background: var(--tile-bg); box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
+  .ctrl.active { background: var(--accent, #58a6ff); color: #0b0f14; transform: scale(0.95); box-shadow: 0 0 var(--glow) var(--accent, #58a6ff); }
   .ctrl.shape-tile.active { transform: none; box-shadow: inset 0 0 28px rgba(0,0,0,.22); }
   .ctrl.editing { outline: 2px dashed rgba(240,136,62,.65); outline-offset: 2px; }
   .ctrl.shape-tile.editing { outline-offset: -3px; }
   .ctrl.selected { outline: 2px solid #f0883e; box-shadow: 0 0 0 4px rgba(240,136,62,.28); z-index: 15; }
   .ctrl.shape-tile.selected { outline-offset: -2px; box-shadow: inset 0 0 0 3px rgba(240,136,62,.55); }
 
-  .latch-badge {
-    position: absolute; top: 5px; right: 7px; font-size: 9px; font-weight: 700;
-    opacity: 0.78; pointer-events: none;
-  }
-  .ctrl.shape-circle .latch-badge {
-    top: 12%; left: 50%; right: auto; transform: translateX(-50%);
-  }
-  .edit-sub {
-    display: none; font-size: 9px; font-weight: 600; opacity: 0.86;
-    color: #f0b775; margin-top: 3px; letter-spacing: 0; pointer-events: none;
-  }
+  .latch-badge { position: absolute; top: 5px; right: 7px; font-size: 9px; font-weight: 700; opacity: 0.78; pointer-events: none; }
+  .ctrl.shape-circle .latch-badge { top: 12%; left: 50%; right: auto; transform: translateX(-50%); }
+  .edit-sub { display: none; font-size: 9px; font-weight: 600; opacity: 0.86; color: #f0b775; margin-top: 3px; letter-spacing: 0; pointer-events: none; }
   .ctrl.editing .edit-sub { display: block; }
 
   .resize-handle {
-    position: absolute; right: 2px; bottom: 2px; width: 28px; height: 28px;
-    background: #f0883e; color: #0b0f14; border: 2px solid #0b0f14; border-radius: 8px;
-    display: none; align-items: center; justify-content: center;
-    font-size: 15px; font-weight: 900; line-height: 1; z-index: 8;
-    box-shadow: 0 2px 8px rgba(0,0,0,.5);
+    position: absolute; right: 2px; bottom: 2px; width: 28px; height: 28px; background: #f0883e; color: #0b0f14;
+    border: 2px solid #0b0f14; border-radius: 8px; display: none; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 900; line-height: 1; z-index: 8; box-shadow: 0 2px 8px rgba(0,0,0,.5);
   }
   .ctrl.shape-circle .resize-handle { right: 9%; bottom: 9%; }
   .ctrl.selected .resize-handle { display: flex; }
 
-  /* Fixed Analog Stick */
   .ctrl.kind-stick.shape-circle { border-radius: 50%; background: var(--stick-bg); }
-  .stick-ring {
-    position: absolute; inset: 14%; border-radius: 50%;
-    border: 1px dashed rgba(255,255,255,.18); pointer-events: none;
-  }
+  .stick-ring { position: absolute; inset: 14%; border-radius: 50%; border: 1px dashed rgba(255,255,255,.18); pointer-events: none; }
   .stick-knob {
     width: 46%; height: 46%; border-radius: 50%; pointer-events: none;
-    background: radial-gradient(circle at 35% 35%, #6e7681, #2d333b);
-    border: 2px solid var(--accent, #58a6ff);
-    display: flex; align-items: center; justify-content: center;
-    color: #e6edf3; will-change: transform;
+    background: radial-gradient(circle at 35% 35%, #6e7681, #2d333b); border: 2px solid var(--accent, #58a6ff);
+    display: flex; align-items: center; justify-content: center; color: #e6edf3; will-change: transform;
   }
 
-  /* Floating Stick Zone */
   .ctrl.kind-stick.stick-float { background: var(--stick-bg); overflow: hidden; }
   .float-base {
-    position: absolute; left: 50%; top: 50%; width: 108px; height: 108px;
-    transform: translate(-50%, -50%); border-radius: 50%;
-    border: 2px dashed rgba(255,255,255,.22);
-    display: flex; align-items: center; justify-content: center;
+    position: absolute; left: 50%; top: 50%; width: 108px; height: 108px; transform: translate(-50%, -50%);
+    border-radius: 50%; border: 2px dashed rgba(255,255,255,.22); display: flex; align-items: center; justify-content: center;
     pointer-events: none; opacity: 0.55; transition: opacity 0.08s ease;
   }
-  .float-base.engaged {
-    opacity: 1; border-style: solid; border-color: var(--accent, #58a6ff);
-    background: rgba(11, 15, 20, 0.48);
-  }
+  .float-base.engaged { opacity: 1; border-style: solid; border-color: var(--accent, #58a6ff); background: rgba(11,15,20,.48); }
   .float-base .stick-knob { width: 48%; height: 48%; }
   .ctrl.stick-float .edit-sub { position: absolute; top: 8px; }
 
-  /* 8-Way D-Pad */
   .ctrl.kind-dpad { border-radius: 22%; background: var(--stick-bg); }
-  .dpad-arm {
-    position: absolute; background: #2d333b; border-radius: 6px; pointer-events: none;
-    display: flex; align-items: center; justify-content: center; font-size: inherit; color: #8b949e;
-  }
+  .dpad-arm { position: absolute; background: #2d333b; border-radius: 6px; pointer-events: none; display: flex; align-items: center; justify-content: center; font-size: inherit; color: #8b949e; }
   .dpad-u { top: 8%; left: 34%; width: 32%; height: 30%; }
   .dpad-d { bottom: 8%; left: 34%; width: 32%; height: 30%; }
   .dpad-l { left: 8%; top: 34%; width: 30%; height: 32%; }
   .dpad-r { right: 8%; top: 34%; width: 30%; height: 32%; }
   .dpad-arm.lit { background: var(--accent, #58a6ff); color: #0b0f14; }
 
-  /* Compact Share QR Modal */
-  #qrCard {
-    text-align: center; width: min(320px, 90vw);
-    display: flex; flex-direction: column; align-items: center; gap: 8px;
-  }
-  #qrImg {
-    width: min(210px, 50dvh); height: min(210px, 50dvh);
-    background: #fff; border-radius: 10px; display: block;
-  }
+  #qrCard { text-align: center; width: min(320px, 90vw); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #qrImg { width: min(210px, 50dvh); height: min(210px, 50dvh); background: #fff; border-radius: 10px; display: block; }
 </style>
 </head>
 <body>
@@ -365,7 +214,6 @@
 <div id="canvas"></div>
 <div id="toast"></div>
 
-<!-- Physical Controller Passthrough Banner -->
 <div id="hwOverlay">
   <span class="hw-badge">Hardware Controller Active</span>
   <div id="hwName" class="hw-name">Bluetooth / USB Controller</div>
@@ -373,7 +221,6 @@
   <button id="hwShowTouchBtn" class="pill" style="margin-top:4px">Show Touch Controls</button>
 </div>
 
-<!-- Couch Trackpad Overlay -->
 <div id="trackpadOverlay">
   <div class="tp-top">
     <div class="tp-sens">
@@ -385,8 +232,8 @@
   </div>
   <div id="tpSurface">
     <div class="tp-hint">
-      <strong>1 Finger:</strong> Move & Tap to Click<br>
-      <strong>2 Fingers:</strong> Drag to Scroll & Tap to Right-Click
+      <strong>1 Finger:</strong> Move &amp; Tap to Click<br>
+      <strong>2 Fingers:</strong> Drag to Scroll &amp; Tap to Right-Click
     </div>
   </div>
   <div class="tp-btns">
@@ -396,7 +243,6 @@
   </div>
 </div>
 
-<!-- Portrait Orientation Hint -->
 <div id="portraitHint">
   <div class="rot-icon">📱↻</div>
   <div style="font-size:17px;font-weight:700">Rotate to Landscape</div>
@@ -404,14 +250,12 @@
   <button id="dismissPortraitBtn" class="pill" style="margin-top:4px">Play in Portrait Anyway</button>
 </div>
 
-<!-- Play Mode Menu Pill -->
 <button id="menuPill">
   <span id="pillDot" class="dot"></span>
   <span id="pillText">Connecting</span>
   <span style="opacity:.75">☰</span>
 </button>
 
-<!-- Essentials-Only Phone Menu -->
 <div id="menuModal">
   <div id="menuCard">
     <div class="modal-head">
@@ -480,7 +324,6 @@
   </div>
 </div>
 
-<!-- Centered Slim Edit Mode Bar -->
 <div id="editBar" class="top">
   <button id="addMenuBtn" class="primary">+ Add ▾</button>
   <button id="flipEditBtn" title="Flip bar top/bottom">⇅</button>
@@ -490,7 +333,6 @@
   <button id="doneEditBtn" class="warn">Done</button>
 </div>
 
-<!-- + Add Popover -->
 <div id="addMenu" class="top">
   <button id="addBtn">+ Button</button>
   <button id="addStick">+ Stick</button>
@@ -498,7 +340,6 @@
   <button id="clearAllBtn" class="danger">Clear All</button>
 </div>
 
-<!-- Smart Opposite-Side Inspector -->
 <div id="inspector" class="dock-right">
   <div class="insp-head">
     <span id="inspTitle">Edit Control</span>
@@ -542,10 +383,9 @@
   </div>
 </div>
 
-<!-- Compact Share QR Modal -->
 <div id="qrModal">
   <div id="qrCard">
-    <div style="font-weight:700;font-size:15px">Share Layout & Connect</div>
+    <div style="font-weight:700;font-size:15px">Share Layout &amp; Connect</div>
     <div style="font-size:11px;color:#8b949e">Scan with another phone to join with this layout.</div>
     <img id="qrImg" alt="Share QR Code" />
     <div style="display:flex;gap:8px;justify-content:center;width:100%">
@@ -557,95 +397,56 @@
 
 <script>
 const SLOT_COLORS = ["#58a6ff","#f85149","#3fb950","#d29922","#bc8cff","#39d2c0","#f778ba","#f0883e"];
-const COLORS = ["#58a6ff", "#3fb950", "#f85149", "#d29922", "#bc8cff", "#8b949e", "#f778ba"];
+const COLORS = ["#58a6ff","#3fb950","#f85149","#d29922","#bc8cff","#8b949e","#f778ba"];
 const CONSOLE_COLORS = {
-  ps:       { y: "#3fb950", b: "#f85149", a: "#58a6ff", x: "#f778ba" },
-  xbox:     { y: "#d29922", b: "#f85149", a: "#3fb950", x: "#58a6ff" },
-  nintendo: { y: "#d29922", b: "#3fb950", a: "#f85149", x: "#58a6ff" }
+  ps:       { y:"#3fb950", b:"#f85149", a:"#58a6ff", x:"#f778ba" },
+  xbox:     { y:"#d29922", b:"#f85149", a:"#3fb950", x:"#58a6ff" },
+  nintendo: { y:"#d29922", b:"#3fb950", a:"#f85149", x:"#58a6ff" }
 };
-const NINT_SWAP_MAP = { a: "b", b: "a", x: "y", y: "x" };
-const GP_BTN_MAP = [
-  "a","b","x","y","lb","rb","lt","rt","back","start",
-  "l3","r3","up","down","left","right","guide","touchpad"
-];
-const SHAPES = ["circle", "pill", "rect", "tile"];
-const KINDS = ["btn", "stick", "dpad"];
+const NINT_SWAP_MAP = { a:"b", b:"a", x:"y", y:"x" };
+const GP_BTN_MAP = ["a","b","x","y","lb","rb","lt","rt","back","start","l3","r3","up","down","left","right","guide","touchpad"];
+const SHAPES = ["circle","pill","rect","tile"];
+const KINDS = ["btn","stick","dpad"];
 
 const GLYPH_CATALOG = {
   nintendo: {
-    b:        { label: "A",    desc: "A (Right / East)",       short: "A · East" },
-    a:        { label: "B",    desc: "B (Bottom / South)",     short: "B · South" },
-    y:        { label: "X",    desc: "X (Top / North)",        short: "X · North" },
-    x:        { label: "Y",    desc: "Y (Left / West)",        short: "Y · West" },
-    lb:       { label: "L",    desc: "L (Left Bumper)",        short: "L" },
-    rb:       { label: "R",    desc: "R (Right Bumper)",       short: "R" },
-    lt:       { label: "ZL",   desc: "ZL (Left Trigger)",      short: "ZL" },
-    rt:       { label: "ZR",   desc: "ZR (Right Trigger)",     short: "ZR" },
-    start:    { label: "+",    desc: "+ Plus (Start)",         short: "+" },
-    back:     { label: "-",    desc: "- Minus (Select)",       short: "-" },
-    guide:    { label: "HOME", desc: "HOME Button",            short: "HOME" },
-    touchpad: { label: "CAP",  desc: "Capture (DS4 Touchpad)", short: "CAP" },
-    l3:       { label: "LS",   desc: "Left Stick Click",       short: "LS" },
-    r3:       { label: "RS",   desc: "Right Stick Click",      short: "RS" },
-    up:       { label: "▲",    desc: "D-Pad Up",               short: "D-Up" },
-    down:     { label: "▼",    desc: "D-Pad Down",             short: "D-Down" },
-    left:     { label: "◀",    desc: "D-Pad Left",             short: "D-Left" },
-    right:    { label: "▶",    desc: "D-Pad Right",            short: "D-Right" }
+    b:{label:"A",desc:"A (Right / East)",short:"A · East"}, a:{label:"B",desc:"B (Bottom / South)",short:"B · South"},
+    y:{label:"X",desc:"X (Top / North)",short:"X · North"}, x:{label:"Y",desc:"Y (Left / West)",short:"Y · West"},
+    lb:{label:"L",desc:"L (Left Bumper)",short:"L"}, rb:{label:"R",desc:"R (Right Bumper)",short:"R"},
+    lt:{label:"ZL",desc:"ZL (Left Trigger)",short:"ZL"}, rt:{label:"ZR",desc:"ZR (Right Trigger)",short:"ZR"},
+    start:{label:"+",desc:"+ Plus (Start)",short:"+"}, back:{label:"-",desc:"- Minus (Select)",short:"-"},
+    guide:{label:"HOME",desc:"HOME Button",short:"HOME"}, touchpad:{label:"CAP",desc:"Capture (DS4 Touchpad)",short:"CAP"},
+    l3:{label:"LS",desc:"Left Stick Click",short:"LS"}, r3:{label:"RS",desc:"Right Stick Click",short:"RS"},
+    up:{label:"▲",desc:"D-Pad Up",short:"D-Up"}, down:{label:"▼",desc:"D-Pad Down",short:"D-Down"},
+    left:{label:"◀",desc:"D-Pad Left",short:"D-Left"}, right:{label:"▶",desc:"D-Pad Right",short:"D-Right"}
   },
   xbox: {
-    a:        { label: "A",    desc: "A (Bottom / South)",     short: "A · South" },
-    b:        { label: "B",    desc: "B (Right / East)",       short: "B · East" },
-    x:        { label: "X",    desc: "X (Left / West)",        short: "X · West" },
-    y:        { label: "Y",    desc: "Y (Top / North)",        short: "Y · North" },
-    lb:       { label: "LB",   desc: "LB (Left Bumper)",       short: "LB" },
-    rb:       { label: "RB",   desc: "RB (Right Bumper)",      short: "RB" },
-    lt:       { label: "LT",   desc: "LT (Left Trigger)",      short: "LT" },
-    rt:       { label: "RT",   desc: "RT (Right Trigger)",     short: "RT" },
-    start:    { label: "☰",    desc: "Menu / Start",           short: "Start" },
-    back:     { label: "⧉",    desc: "View / Back",            short: "Back" },
-    guide:    { label: "XBOX", desc: "Xbox Guide",             short: "Guide" },
-    touchpad: { label: "PAD",  desc: "Touchpad (DS4 only)",    short: "Pad" },
-    l3:       { label: "L3",   desc: "Left Stick Click",       short: "L3" },
-    r3:       { label: "R3",   desc: "Right Stick Click",      short: "R3" },
-    up:       { label: "▲",    desc: "D-Pad Up",               short: "D-Up" },
-    down:     { label: "▼",    desc: "D-Pad Down",             short: "D-Down" },
-    left:     { label: "◀",    desc: "D-Pad Left",             short: "D-Left" },
-    right:    { label: "▶",    desc: "D-Pad Right",            short: "D-Right" }
+    a:{label:"A",desc:"A (Bottom / South)",short:"A · South"}, b:{label:"B",desc:"B (Right / East)",short:"B · East"},
+    x:{label:"X",desc:"X (Left / West)",short:"X · West"}, y:{label:"Y",desc:"Y (Top / North)",short:"Y · North"},
+    lb:{label:"LB",desc:"LB (Left Bumper)",short:"LB"}, rb:{label:"RB",desc:"RB (Right Bumper)",short:"RB"},
+    lt:{label:"LT",desc:"LT (Left Trigger)",short:"LT"}, rt:{label:"RT",desc:"RT (Right Trigger)",short:"RT"},
+    start:{label:"☰",desc:"Menu / Start",short:"Start"}, back:{label:"⧉",desc:"View / Back",short:"Back"},
+    guide:{label:"XBOX",desc:"Xbox Guide",short:"Guide"}, touchpad:{label:"PAD",desc:"Touchpad (DS4 only)",short:"Pad"},
+    l3:{label:"L3",desc:"Left Stick Click",short:"L3"}, r3:{label:"R3",desc:"Right Stick Click",short:"R3"},
+    up:{label:"▲",desc:"D-Pad Up",short:"D-Up"}, down:{label:"▼",desc:"D-Pad Down",short:"D-Down"},
+    left:{label:"◀",desc:"D-Pad Left",short:"D-Left"}, right:{label:"▶",desc:"D-Pad Right",short:"D-Right"}
   },
   ps: {
-    a:        { label: "✕",    desc: "✕ Cross (Bottom / South)",    short: "✕ · South" },
-    b:        { label: "○",    desc: "○ Circle (Right / East)",     short: "○ · East" },
-    x:        { label: "□",    desc: "□ Square (Left / West)",      short: "□ · West" },
-    y:        { label: "△",    desc: "△ Triangle (Top / North)",    short: "△ · North" },
-    lb:       { label: "L1",   desc: "L1 (Left Bumper)",            short: "L1" },
-    rb:       { label: "R1",   desc: "R1 (Right Bumper)",           short: "R1" },
-    lt:       { label: "L2",   desc: "L2 (Left Trigger)",           short: "L2" },
-    rt:       { label: "R2",   desc: "R2 (Right Trigger)",          short: "R2" },
-    start:    { label: "OPT",  desc: "Options",                     short: "OPT" },
-    back:     { label: "SHR",  desc: "Share",                       short: "SHR" },
-    guide:    { label: "PS",   desc: "PS Button",                   short: "PS" },
-    touchpad: { label: "PAD",  desc: "Touchpad Click",              short: "PAD" },
-    l3:       { label: "L3",   desc: "L3 Click",                    short: "L3" },
-    r3:       { label: "R3",   desc: "R3 Click",                    short: "R3" },
-    up:       { label: "▲",    desc: "D-Pad Up",                    short: "D-Up" },
-    down:     { label: "▼",    desc: "D-Pad Down",                  short: "D-Down" },
-    left:     { label: "◀",    desc: "D-Pad Left",                  short: "D-Left" },
-    right:    { label: "▶",    desc: "D-Pad Right",                 short: "D-Right" }
+    a:{label:"✕",desc:"✕ Cross (Bottom / South)",short:"✕ · South"}, b:{label:"○",desc:"○ Circle (Right / East)",short:"○ · East"},
+    x:{label:"□",desc:"□ Square (Left / West)",short:"□ · West"}, y:{label:"△",desc:"△ Triangle (Top / North)",short:"△ · North"},
+    lb:{label:"L1",desc:"L1 (Left Bumper)",short:"L1"}, rb:{label:"R1",desc:"R1 (Right Bumper)",short:"R1"},
+    lt:{label:"L2",desc:"L2 (Left Trigger)",short:"L2"}, rt:{label:"R2",desc:"R2 (Right Trigger)",short:"R2"},
+    start:{label:"OPT",desc:"Options",short:"OPT"}, back:{label:"SHR",desc:"Share",short:"SHR"},
+    guide:{label:"PS",desc:"PS Button",short:"PS"}, touchpad:{label:"PAD",desc:"Touchpad Click",short:"PAD"},
+    l3:{label:"L3",desc:"L3 Click",short:"L3"}, r3:{label:"R3",desc:"R3 Click",short:"R3"},
+    up:{label:"▲",desc:"D-Pad Up",short:"D-Up"}, down:{label:"▼",desc:"D-Pad Down",short:"D-Down"},
+    left:{label:"◀",desc:"D-Pad Left",short:"D-Left"}, right:{label:"▶",desc:"D-Pad Right",short:"D-Right"}
   }
 };
 
-const STICK_BINDINGS = [["l", "Left Stick"], ["r", "Right Stick"]];
-const BTN_SHAPE_OPTIONS = [
-  ["circle", "Circle"],
-  ["pill", "Pill"],
-  ["rect", "Rect"],
-  ["tile", "Tile"]
-];
-const STICK_SHAPE_OPTIONS = [
-  ["circle", "Circle"],
-  ["tile", "Float Tile"],
-  ["rect", "Float Rect"]
-];
+const STICK_BINDINGS = [["l","Left Stick"],["r","Right Stick"]];
+const BTN_SHAPE_OPTIONS = [["circle","Circle"],["pill","Pill"],["rect","Rect"],["tile","Tile"]];
+const STICK_SHAPE_OPTIONS = [["circle","Circle"],["tile","Float Tile"],["rect","Float Rect"]];
 
 const BUILTIN_PRESETS = {
   full: {
@@ -776,49 +577,38 @@ function defaultDeviceName() {
   if (/Android/i.test(ua)) return "Android";
   return "Phone";
 }
-
-function isFloatingStick(c) {
-  return c.kind === "stick" && (c.shape === "tile" || c.shape === "rect");
-}
+function isFloatingStick(c) { return c.kind === "stick" && (c.shape === "tile" || c.shape === "rect"); }
 function isRoundControl(c) {
   if (c.kind === "btn") return (c.shape || "circle") === "circle";
   if (c.kind === "stick") return !isFloatingStick(c);
-  if (c.kind === "dpad") return true;
-  return false;
+  return c.kind === "dpad";
 }
 function resolveColor(c) {
   if (c.color === -1 || c.color === null || c.color === undefined) {
     const pal = CONSOLE_COLORS[glyphStyle] || CONSOLE_COLORS.nintendo;
-    if (c.kind === "btn" && pal[c.bind]) return pal[c.bind];
-    return COLORS[0];
+    return (c.kind === "btn" && pal[c.bind]) ? pal[c.bind] : COLORS[0];
   }
   return COLORS[c.color] || COLORS[0];
 }
 
 function getControlBox(c, cw, ch) {
-  const safeW = Math.max(cw, 1);
-  const safeH = Math.max(ch, 1);
+  const safeW = Math.max(cw, 1), safeH = Math.max(ch, 1);
   if (isRoundControl(c)) {
     const minSide = Math.min(safeW, safeH);
     const s = Math.max(10, Math.min(100, Number(c.s || c.h || 20)));
     const px = Math.max(34, (s / 100) * minSide);
-    const wPct = (px / safeW) * 100;
-    const hPct = (px / safeH) * 100;
-    const cx = c.x + (c.w || wPct) / 2;
-    const cy = c.y + (c.h || hPct) / 2;
-    const leftPct = Math.max(0, Math.min(100 - wPct, cx - wPct / 2));
-    const topPct = Math.max(0, Math.min(100 - hPct, cy - hPct / 2));
-    return { leftPct, topPct, wPct, hPct, wPx: px, hPx: px, s, isRound: true };
+    const wPct = (px / safeW) * 100, hPct = (px / safeH) * 100;
+    const cx = c.x + (c.w || wPct) / 2, cy = c.y + (c.h || hPct) / 2;
+    return {
+      leftPct: Math.max(0, Math.min(100 - wPct, cx - wPct / 2)),
+      topPct: Math.max(0, Math.min(100 - hPct, cy - hPct / 2)),
+      wPct, hPct, wPx: px, hPx: px, s, isRound: true
+    };
   }
-  const wPct = Math.max(6, Math.min(100, c.w));
-  const hPct = Math.max(8, Math.min(100, c.h));
-  const leftPct = Math.max(0, Math.min(100 - wPct, c.x));
-  const topPct = Math.max(0, Math.min(100 - hPct, c.y));
+  const wPct = Math.max(6, Math.min(100, c.w)), hPct = Math.max(8, Math.min(100, c.h));
   return {
-    leftPct, topPct, wPct, hPct,
-    wPx: (wPct / 100) * safeW,
-    hPx: (hPct / 100) * safeH,
-    s: c.h, isRound: false
+    leftPct: Math.max(0, Math.min(100 - wPct, c.x)), topPct: Math.max(0, Math.min(100 - hPct, c.y)),
+    wPct, hPct, wPx: (wPct / 100) * safeW, hPx: (hPct / 100) * safeH, s: c.h, isRound: false
   };
 }
 
@@ -828,127 +618,56 @@ function encodeLayout(list) {
     Math.round(c.x * 10) / 10, Math.round(c.y * 10) / 10,
     Math.round(c.w * 10) / 10, Math.round(c.h * 10) / 10,
     Math.max(0, SHAPES.indexOf(c.shape || "circle")),
-    c.color !== undefined ? c.color : -1,
-    c.latch ? 1 : 0,
-    c.s ? Math.round(c.s) : 0,
-    c.bind2 || "",
-    c.sens ? Math.round(c.sens * 10) / 10 : 0
+    c.color !== undefined ? c.color : -1, c.latch ? 1 : 0,
+    c.s ? Math.round(c.s) : 0, c.bind2 || "", c.sens ? Math.round(c.sens * 10) / 10 : 0
   ]);
-  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
-  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(unescape(encodeURIComponent(JSON.stringify(compact)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 }
 
 function decodeLayout(str) {
-  let b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  let b64 = str.replace(/-/g,"+").replace(/_/g,"/");
   while (b64.length % 4) b64 += "=";
-  const arr = JSON.parse(decodeURIComponent(escape(atob(b64))));
-  return arr.map((r, i) => ({
+  return JSON.parse(decodeURIComponent(escape(atob(b64)))).map((r, i) => ({
     id: "c" + i + "_" + Math.random().toString(36).slice(2, 6),
-    kind: KINDS[r[0]] || "btn",
-    bind: r[1], label: r[2] || "",
-    x: r[3], y: r[4], w: r[5], h: r[6],
-    shape: SHAPES[r[7]] || "circle",
-    color: r[8] !== undefined ? r[8] : -1,
-    latch: Boolean(r[9]),
-    s: r[10] || undefined,
-    bind2: r[11] || "",
-    sens: r[12] || undefined
+    kind: KINDS[r[0]] || "btn", bind: r[1], label: r[2] || "",
+    x: r[3], y: r[4], w: r[5], h: r[6], shape: SHAPES[r[7]] || "circle",
+    color: r[8] !== undefined ? r[8] : -1, latch: Boolean(r[9]),
+    s: r[10] || undefined, bind2: r[11] || "", sens: r[12] || undefined
   }));
 }
 
-// State
-let controls = [];
-let pcPresets = {};
+let controls = [], pcPresets = {};
 let currentPresetKey = localStorage.getItem("padbridge_preset") || "builtin:full";
 let glyphStyle = localStorage.getItem("padbridge_glyphs") || "nintendo";
 let themeName = localStorage.getItem("padbridge_theme") || "midnight";
 let playerName = localStorage.getItem("padbridge_name") || "";
 let swapNintendoPC = localStorage.getItem("padbridge_swap_nint") === "1";
-let loadedFromHash = false;
-let isDirty = false;
-let editMode = false;
-let trackpadMode = false;
-let editBarPos = "top";
-let snapToGrid = true;
-let selectedId = null;
-let ws = null;
-let reconnectTimer = null;
-let pingTimer = null;
-let lastRtt = null;
-let assignedSlotNum = null;
-let manualDisconnect = false;
-let maxPlayers = 8;
-let portraitDismissed = false;
-let lastCanvasW = 0;
-let lastCanvasH = 0;
+let loadedFromHash = false, isDirty = false, editMode = false, trackpadMode = false;
+let editBarPos = "top", snapToGrid = true, selectedId = null;
+let ws = null, reconnectTimer = null, pingTimer = null, lastRtt = null;
+let assignedSlotNum = null, manualDisconnect = false, maxPlayers = 8;
+let portraitDismissed = false, lastCanvasW = 0, lastCanvasH = 0;
+let hwActive = false, hwHideTouch = true, hwRafId = null, hwLastSig = "";
+let wakeEnabled = localStorage.getItem("padbridge_wake") !== "0", wakeLock = null;
 
-// Hardware gamepad passthrough state
-let hwActive = false;
-let hwHideTouch = true;
-let hwRafId = null;
-let hwLastSig = "";
-
-let wakeEnabled = localStorage.getItem("padbridge_wake") !== "0";
-let wakeLock = null;
-
-const activePointers = new Map();
-const latchedIds = new Set();
+const activePointers = new Map(), latchedIds = new Set();
 const axes = { lx: 0, ly: 0, rx: 0, ry: 0 };
-let lastSentMs = 0;
-let sendTimer = null;
-let toastTimer = null;
+let lastSentMs = 0, sendTimer = null, toastTimer = null;
 
-// Elements
-const canvas = document.getElementById("canvas");
-const toastEl = document.getElementById("toast");
-const portraitHint = document.getElementById("portraitHint");
-const hwOverlay = document.getElementById("hwOverlay");
-const hwNameEl = document.getElementById("hwName");
-const hwLiveEl = document.getElementById("hwLive");
-const trackpadOverlay = document.getElementById("trackpadOverlay");
-const tpSurface = document.getElementById("tpSurface");
-const tpSens = document.getElementById("tpSens");
-const tpSensVal = document.getElementById("tpSensVal");
-const menuPill = document.getElementById("menuPill");
-const pillDot = document.getElementById("pillDot");
-const pillText = document.getElementById("pillText");
-const menuModal = document.getElementById("menuModal");
-const drawerDot = document.getElementById("drawerDot");
-const drawerStatus = document.getElementById("drawerStatus");
-const slotSel = document.getElementById("slotSel");
-const nameInput = document.getElementById("nameInput");
-const glyphSel = document.getElementById("glyphSel");
-const themeSel = document.getElementById("themeSel");
-const presetSel = document.getElementById("presetSel");
-const nintSwapRow = document.getElementById("nintSwapRow");
-const nintSwapBtn = document.getElementById("nintSwapBtn");
-const reconnectBtn = document.getElementById("reconnectBtn");
-const wakeBtn = document.getElementById("wakeBtn");
-
-const editBar = document.getElementById("editBar");
-const addMenuBtn = document.getElementById("addMenuBtn");
-const addMenu = document.getElementById("addMenu");
-const delPcBtn = document.getElementById("delPcBtn");
-const inspector = document.getElementById("inspector");
-const inspTitle = document.getElementById("inspTitle");
-const inspLabel = document.getElementById("inspLabel");
-const inspBind = document.getElementById("inspBind");
-const inspBind2 = document.getElementById("inspBind2");
-const inspShape = document.getElementById("inspShape");
-const inspSizeRow = document.getElementById("inspSizeRow");
-const inspS = document.getElementById("inspS");
-const inspSVal = document.getElementById("inspSVal");
-const inspWHRows = document.getElementById("inspWHRows");
-const inspW = document.getElementById("inspW");
-const inspWVal = document.getElementById("inspWVal");
-const inspH = document.getElementById("inspH");
-const inspHVal = document.getElementById("inspHVal");
-const inspSensRow = document.getElementById("inspSensRow");
-const inspSens = document.getElementById("inspSens");
-const inspSensVal = document.getElementById("inspSensVal");
-const inspLatchRow = document.getElementById("inspLatchRow");
-const inspLatch = document.getElementById("inspLatch");
-const inspColors = document.getElementById("inspColors");
+const $ = id => document.getElementById(id);
+const canvas = $("canvas"), toastEl = $("toast"), portraitHint = $("portraitHint");
+const hwOverlay = $("hwOverlay"), hwNameEl = $("hwName"), hwLiveEl = $("hwLive");
+const trackpadOverlay = $("trackpadOverlay"), tpSurface = $("tpSurface"), tpSens = $("tpSens"), tpSensVal = $("tpSensVal");
+const menuPill = $("menuPill"), pillDot = $("pillDot"), pillText = $("pillText");
+const menuModal = $("menuModal"), drawerDot = $("drawerDot"), drawerStatus = $("drawerStatus");
+const slotSel = $("slotSel"), nameInput = $("nameInput"), glyphSel = $("glyphSel"), themeSel = $("themeSel"), presetSel = $("presetSel");
+const nintSwapRow = $("nintSwapRow"), nintSwapBtn = $("nintSwapBtn"), reconnectBtn = $("reconnectBtn"), wakeBtn = $("wakeBtn");
+const editBar = $("editBar"), addMenuBtn = $("addMenuBtn"), addMenu = $("addMenu"), delPcBtn = $("delPcBtn");
+const inspector = $("inspector"), inspTitle = $("inspTitle"), inspLabel = $("inspLabel"), inspBind = $("inspBind"), inspBind2 = $("inspBind2");
+const inspShape = $("inspShape"), inspSizeRow = $("inspSizeRow"), inspS = $("inspS"), inspSVal = $("inspSVal");
+const inspWHRows = $("inspWHRows"), inspW = $("inspW"), inspWVal = $("inspWVal"), inspH = $("inspH"), inspHVal = $("inspHVal");
+const inspSensRow = $("inspSensRow"), inspSens = $("inspSens"), inspSensVal = $("inspSensVal");
+const inspLatchRow = $("inspLatchRow"), inspLatch = $("inspLatch"), inspColors = $("inspColors");
 
 glyphSel.value = GLYPH_CATALOG[glyphStyle] ? glyphStyle : "nintendo";
 themeSel.value = themeName;
@@ -956,35 +675,24 @@ document.body.dataset.theme = themeName;
 nameInput.value = playerName;
 nameInput.placeholder = defaultDeviceName();
 
-function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+const clone = obj => JSON.parse(JSON.stringify(obj));
 
 function setSlotColor(slotIdx) {
-  const col = SLOT_COLORS[(slotIdx || 0) % SLOT_COLORS.length];
-  document.documentElement.style.setProperty("--slot-color", col);
+  document.documentElement.style.setProperty("--slot-color", SLOT_COLORS[(slotIdx || 0) % SLOT_COLORS.length]);
 }
-
 function refreshStatusText() {
-  if (manualDisconnect) return;
-  if (assignedSlotNum !== null) {
-    const pingPart = lastRtt !== null ? ` · ${lastRtt}ms` : "";
-    const shortLbl = `P${assignedSlotNum}` + (hwActive ? " 🎮" : "");
-    const fullLbl = `Player ${assignedSlotNum} · Connected${pingPart}`;
-    pillDot.classList.add("ok");
-    drawerDot.classList.add("ok");
-    pillText.textContent = shortLbl;
-    drawerStatus.textContent = fullLbl;
-    reconnectBtn.style.display = "none";
-  }
+  if (manualDisconnect || assignedSlotNum === null) return;
+  const pingPart = lastRtt !== null ? ` · ${lastRtt}ms` : "";
+  pillDot.classList.add("ok"); drawerDot.classList.add("ok");
+  pillText.textContent = `P${assignedSlotNum}` + (hwActive ? " 🎮" : "");
+  drawerStatus.textContent = `Player ${assignedSlotNum} · Connected${pingPart}`;
+  reconnectBtn.style.display = "none";
 }
-
 function setStatus(connected, shortTxt, fullTxt) {
-  pillDot.classList.toggle("ok", connected);
-  drawerDot.classList.toggle("ok", connected);
-  pillText.textContent = shortTxt;
-  drawerStatus.textContent = fullTxt || shortTxt;
+  pillDot.classList.toggle("ok", connected); drawerDot.classList.toggle("ok", connected);
+  pillText.textContent = shortTxt; drawerStatus.textContent = fullTxt || shortTxt;
   reconnectBtn.style.display = manualDisconnect ? "block" : "none";
 }
-
 function syncSwapUI() {
   nintSwapRow.style.display = glyphStyle === "nintendo" ? "block" : "none";
   nintSwapBtn.textContent = `Steam A↔B / X↔Y Swap: ${swapNintendoPC ? "ON" : "OFF"}`;
@@ -1003,36 +711,23 @@ function getAutoLabel(c) {
   if (c.kind === "dpad") return "D";
   const cat = GLYPH_CATALOG[glyphStyle] || GLYPH_CATALOG.nintendo;
   const l1 = cat[c.bind] ? cat[c.bind].label : c.bind.toUpperCase();
-  if (c.bind2 && cat[c.bind2]) return `${l1}+${cat[c.bind2].label}`;
-  return l1;
+  return (c.bind2 && cat[c.bind2]) ? `${l1}+${cat[c.bind2].label}` : l1;
 }
-
 function getEditSubLabel(c) {
-  if (c.kind === "stick") {
-    const side = c.bind === "r" ? "R-Stick" : "L-Stick";
-    return isFloatingStick(c) ? `Float ${side}` : "";
-  }
+  if (c.kind === "stick") return isFloatingStick(c) ? `Float ${c.bind === "r" ? "R-Stick" : "L-Stick"}` : "";
   if (c.kind === "dpad") return "";
-  const hasCustom = Boolean(c.label && c.label.trim());
-  if (!hasCustom && !c.latch && !c.bind2) return "";
+  if (!(c.label && c.label.trim()) && !c.latch && !c.bind2) return "";
   const cat = GLYPH_CATALOG[glyphStyle] || GLYPH_CATALOG.nintendo;
   const s1 = cat[c.bind] ? cat[c.bind].short : c.bind;
   const s2 = c.bind2 && cat[c.bind2] ? `+${cat[c.bind2].label}` : "";
   return s1 + s2 + (c.latch ? " · Hold" : "");
 }
-
-function getDisplayLabel(c) {
-  return (c.label && c.label.trim()) ? c.label : getAutoLabel(c);
-}
-
+function getDisplayLabel(c) { return (c.label && c.label.trim()) ? c.label : getAutoLabel(c); }
 function showToast(msg) {
-  toastEl.textContent = msg;
-  toastEl.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  toastEl.textContent = msg; toastEl.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
 }
 
-// Wake Lock
 async function syncWakeLock() {
   wakeBtn.textContent = `Awake: ${wakeEnabled ? "ON" : "OFF"}`;
   wakeBtn.classList.toggle("toggle-on", wakeEnabled);
@@ -1042,24 +737,16 @@ async function syncWakeLock() {
     return;
   }
   if (!document.hidden && !wakeLock) {
-    try {
-      wakeLock = await navigator.wakeLock.request("screen");
-      wakeLock.addEventListener("release", () => { wakeLock = null; });
-    } catch {}
+    try { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } catch {}
   }
 }
-wakeBtn.onclick = () => {
-  wakeEnabled = !wakeEnabled;
-  localStorage.setItem("padbridge_wake", wakeEnabled ? "1" : "0");
-  syncWakeLock();
-};
+wakeBtn.onclick = () => { wakeEnabled = !wakeEnabled; localStorage.setItem("padbridge_wake", wakeEnabled ? "1" : "0"); syncWakeLock(); };
 window.addEventListener("pointerdown", () => { if (wakeEnabled && !wakeLock) syncWakeLock(); }, { passive: true });
 syncWakeLock();
 
 function populateSlots(n) {
   const prev = slotSel.value || "auto";
-  slotSel.innerHTML = `<option value="auto">Slot: Auto</option>` +
-    Array.from({ length: n }, (_, i) => `<option value="${i}">Player ${i + 1}</option>`).join("");
+  slotSel.innerHTML = `<option value="auto">Slot: Auto</option>` + Array.from({ length: n }, (_, i) => `<option value="${i}">Player ${i + 1}</option>`).join("");
   slotSel.value = prev;
 }
 populateSlots(8);
@@ -1067,64 +754,34 @@ populateSlots(8);
 function rebuildPresetDropdown(forceKey = null) {
   const targetKey = forceKey || currentPresetKey;
   presetSel.innerHTML = "";
-
   const pcNames = Object.keys(pcPresets).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   if (pcNames.length) {
-    const grpPc = document.createElement("optgroup");
-    grpPc.label = "Saved on PC";
-    for (const name of pcNames) {
-      const opt = document.createElement("option");
-      opt.value = "pc:" + name;
-      opt.textContent = "★ " + name;
-      grpPc.appendChild(opt);
-    }
-    presetSel.appendChild(grpPc);
+    const g = document.createElement("optgroup"); g.label = "Saved on PC";
+    for (const name of pcNames) { const o = document.createElement("option"); o.value = "pc:" + name; o.textContent = "★ " + name; g.appendChild(o); }
+    presetSel.appendChild(g);
   }
+  const gb = document.createElement("optgroup"); gb.label = "Built-in";
+  for (const [k, v] of Object.entries(BUILTIN_PRESETS)) { const o = document.createElement("option"); o.value = "builtin:" + k; o.textContent = v.label; gb.appendChild(o); }
+  presetSel.appendChild(gb);
+  const gl = document.createElement("optgroup"); gl.label = "This Phone";
+  const lo = document.createElement("option"); lo.value = "local:custom"; lo.textContent = "Local Draft"; gl.appendChild(lo);
+  presetSel.appendChild(gl);
 
-  const grpBuilt = document.createElement("optgroup");
-  grpBuilt.label = "Built-in";
-  for (const [k, v] of Object.entries(BUILTIN_PRESETS)) {
-    const opt = document.createElement("option");
-    opt.value = "builtin:" + k;
-    opt.textContent = v.label;
-    grpBuilt.appendChild(opt);
-  }
-  presetSel.appendChild(grpBuilt);
-
-  const grpLocal = document.createElement("optgroup");
-  grpLocal.label = "This Phone";
-  const localOpt = document.createElement("option");
-  localOpt.value = "local:custom";
-  localOpt.textContent = "Local Draft";
-  grpLocal.appendChild(localOpt);
-  presetSel.appendChild(grpLocal);
-
-  const exists = [...presetSel.options].some(o => o.value === targetKey);
-  currentPresetKey = exists ? targetKey : "builtin:full";
+  currentPresetKey = [...presetSel.options].some(o => o.value === targetKey) ? targetKey : "builtin:full";
   presetSel.value = currentPresetKey;
   updateDeleteBtnVisibility();
 }
-
-function updateDeleteBtnVisibility() {
-  delPcBtn.style.display = currentPresetKey.startsWith("pc:") ? "inline-block" : "none";
-}
+function updateDeleteBtnVisibility() { delPcBtn.style.display = currentPresetKey.startsWith("pc:") ? "inline-block" : "none"; }
 
 function loadPresetByKey(key, persist = true) {
   currentPresetKey = key;
   if (persist) localStorage.setItem("padbridge_preset", key);
-  isDirty = false;
-  latchedIds.clear();
-  if (key.startsWith("pc:")) {
-    const name = key.slice(3);
-    if (pcPresets[name]) controls = clone(pcPresets[name]);
-  } else if (key.startsWith("builtin:")) {
-    const k = key.slice(8);
-    if (BUILTIN_PRESETS[k]) controls = clone(BUILTIN_PRESETS[k].controls);
-  } else if (key === "local:custom") {
+  isDirty = false; latchedIds.clear();
+  if (key.startsWith("pc:") && pcPresets[key.slice(3)]) controls = clone(pcPresets[key.slice(3)]);
+  else if (key.startsWith("builtin:") && BUILTIN_PRESETS[key.slice(8)]) controls = clone(BUILTIN_PRESETS[key.slice(8)].controls);
+  else if (key === "local:custom") {
     const saved = localStorage.getItem("padbridge_custom");
-    if (saved) {
-      try { controls = JSON.parse(saved); } catch {}
-    }
+    if (saved) { try { controls = JSON.parse(saved); } catch {} }
   }
   presetSel.value = currentPresetKey;
   updateDeleteBtnVisibility();
@@ -1133,106 +790,62 @@ function loadPresetByKey(key, persist = true) {
 
 function applyRoomLayout(m) {
   if (m.initial && (!m.pushed || loadedFromHash)) return;
-  if (editMode) {
-    showToast(`Host switched to "${m.label}"`);
-    return;
-  }
+  if (editMode) { showToast(`Host switched to "${m.label}"`); return; }
   releaseAllInputs();
   if (m.glyphs && GLYPH_CATALOG[m.glyphs]) {
-    glyphStyle = m.glyphs;
-    glyphSel.value = glyphStyle;
-    localStorage.setItem("padbridge_glyphs", glyphStyle);
-    syncSwapUI();
+    glyphStyle = m.glyphs; glyphSel.value = glyphStyle;
+    localStorage.setItem("padbridge_glyphs", glyphStyle); syncSwapUI();
   }
   if (m.key === "local:custom" && Array.isArray(m.controls)) {
-    controls = clone(m.controls);
-    currentPresetKey = "local:custom";
-    isDirty = false;
-    presetSel.value = "local:custom";
-    updateDeleteBtnVisibility();
-    renderControls();
+    controls = clone(m.controls); currentPresetKey = "local:custom"; isDirty = false;
+    presetSel.value = "local:custom"; updateDeleteBtnVisibility(); renderControls();
   } else if (m.key) {
     loadPresetByKey(m.key, true);
   }
   if (!m.initial) showToast(`Layout → ${m.label}`);
 }
 
-// Initial layout load (remembers phone's last chosen preset)
 (function initLayout() {
   const hash = new URLSearchParams(location.hash.slice(1));
-  if (hash.get("g") && GLYPH_CATALOG[hash.get("g")]) {
-    glyphStyle = hash.get("g");
-    glyphSel.value = glyphStyle;
-    syncSwapUI();
-  }
+  if (hash.get("g") && GLYPH_CATALOG[hash.get("g")]) { glyphStyle = hash.get("g"); glyphSel.value = glyphStyle; syncSwapUI(); }
   if (hash.get("p")) loadedFromHash = true;
   if (hash.get("l")) {
     try {
-      controls = decodeLayout(hash.get("l"));
-      localStorage.setItem("padbridge_custom", JSON.stringify(controls));
-      loadedFromHash = true;
-      currentPresetKey = "local:custom";
-      rebuildPresetDropdown("local:custom");
-      return;
+      controls = decodeLayout(hash.get("l")); localStorage.setItem("padbridge_custom", JSON.stringify(controls));
+      loadedFromHash = true; currentPresetKey = "local:custom"; rebuildPresetDropdown("local:custom"); return;
     } catch {}
   }
   const savedKey = localStorage.getItem("padbridge_preset");
   if (savedKey && savedKey.startsWith("builtin:") && BUILTIN_PRESETS[savedKey.slice(8)]) {
-    controls = clone(BUILTIN_PRESETS[savedKey.slice(8)].controls);
-    currentPresetKey = savedKey;
-    rebuildPresetDropdown(savedKey);
-    return;
+    controls = clone(BUILTIN_PRESETS[savedKey.slice(8)].controls); currentPresetKey = savedKey; rebuildPresetDropdown(savedKey); return;
   }
   const savedDraft = localStorage.getItem("padbridge_custom");
   if (savedKey === "local:custom" && savedDraft) {
-    try {
-      controls = JSON.parse(savedDraft);
-      currentPresetKey = "local:custom";
-      rebuildPresetDropdown("local:custom");
-      return;
-    } catch {}
+    try { controls = JSON.parse(savedDraft); currentPresetKey = "local:custom"; rebuildPresetDropdown("local:custom"); return; } catch {}
   }
   controls = clone(BUILTIN_PRESETS.full.controls);
   rebuildPresetDropdown("builtin:full");
 })();
 
-// Input State & Networking
-function mapOutBind(bind) {
-  if (glyphStyle === "nintendo" && swapNintendoPC && NINT_SWAP_MAP[bind]) {
-    return NINT_SWAP_MAP[bind];
-  }
-  return bind;
-}
-
+function mapOutBind(bind) { return (glyphStyle === "nintendo" && swapNintendoPC && NINT_SWAP_MAP[bind]) ? NINT_SWAP_MAP[bind] : bind; }
 function addControlBinds(set, c) {
   if (!c || c.kind !== "btn") return;
   if (c.bind) set.add(mapOutBind(c.bind));
   if (c.bind2) set.add(mapOutBind(c.bind2));
 }
-
 function getHeldButtons() {
   const set = new Set();
-  for (const id of latchedIds) {
-    addControlBinds(set, controls.find(x => x.id === id));
-  }
+  for (const id of latchedIds) addControlBinds(set, controls.find(x => x.id === id));
   for (const p of activePointers.values()) {
-    if (p.kind === "btn" && p.ctrlId) {
-      addControlBinds(set, controls.find(x => x.id === p.ctrlId));
-    } else if (p.kind === "dpad") {
-      p.dirs.forEach(d => set.add(d));
-    }
+    if (p.kind === "btn" && p.ctrlId) addControlBinds(set, controls.find(x => x.id === p.ctrlId));
+    else if (p.kind === "dpad") p.dirs.forEach(d => set.add(d));
   }
   return [...set];
 }
-
 function updateButtonVisuals() {
   const heldIds = new Set(latchedIds);
-  for (const p of activePointers.values()) {
-    if (p.kind === "btn" && p.ctrlId) heldIds.add(p.ctrlId);
-  }
-  canvas.querySelectorAll(".ctrl.kind-btn").forEach(el => {
-    el.classList.toggle("active", heldIds.has(el.dataset.id));
-  });
+  for (const p of activePointers.values()) if (p.kind === "btn" && p.ctrlId) heldIds.add(p.ctrlId);
+  canvas.querySelectorAll(".ctrl.kind-btn").forEach(el => el.classList.toggle("active", heldIds.has(el.dataset.id)));
 }
 
 function sendStateNow() {
@@ -1240,19 +853,10 @@ function sendStateNow() {
   if (!ws || ws.readyState !== 1) return;
   lastSentMs = performance.now();
   ws.send(JSON.stringify({
-    t: "s",
-    src: "touch",
-    b: getHeldButtons(),
-    a: [
-      Math.round(axes.lx * 1000) / 1000,
-      Math.round(axes.ly * 1000) / 1000,
-      Math.round(axes.rx * 1000) / 1000,
-      Math.round(axes.ry * 1000) / 1000,
-      0, 0
-    ]
+    t: "s", src: "touch", b: getHeldButtons(),
+    a: [Math.round(axes.lx*1000)/1000, Math.round(axes.ly*1000)/1000, Math.round(axes.rx*1000)/1000, Math.round(axes.ry*1000)/1000, 0, 0]
   }));
 }
-
 function scheduleSend(immediate = false) {
   if (immediate) return sendStateNow();
   const elapsed = performance.now() - lastSentMs;
@@ -1261,37 +865,26 @@ function scheduleSend(immediate = false) {
 }
 
 function releaseAllInputs() {
-  activePointers.clear();
-  latchedIds.clear();
+  activePointers.clear(); latchedIds.clear();
   axes.lx = axes.ly = axes.rx = axes.ry = 0;
   canvas.querySelectorAll(".ctrl.active").forEach(el => el.classList.remove("active"));
   canvas.querySelectorAll(".dpad-arm.lit").forEach(el => el.classList.remove("lit"));
   canvas.querySelectorAll(".stick-knob").forEach(el => el.style.transform = "translate(0,0)");
-  canvas.querySelectorAll(".float-base").forEach(el => {
-    el.classList.remove("engaged");
-    el.style.left = "50%";
-    el.style.top = "50%";
-  });
+  canvas.querySelectorAll(".float-base").forEach(el => { el.classList.remove("engaged"); el.style.left = "50%"; el.style.top = "50%"; });
   sendStateNow();
 }
-
 function closeSocketCleanly() {
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
-  if (ws) {
-    const old = ws;
-    ws = null;
-    try { old.close(); } catch {}
-  }
+  if (ws) { const old = ws; ws = null; try { old.close(); } catch {} }
 }
-
 function startPingLoop() {
   if (pingTimer) clearInterval(pingTimer);
   const sendPing = () => {
     if (!ws || ws.readyState !== 1) return;
-    const payload = { t: "ping", ts: Date.now() };
-    if (lastRtt !== null) payload.rtt = lastRtt;
-    ws.send(JSON.stringify(payload));
+    const p = { t: "ping", ts: Date.now() };
+    if (lastRtt !== null) p.rtt = lastRtt;
+    ws.send(JSON.stringify(p));
   };
   sendPing();
   pingTimer = setInterval(sendPing, 2000);
@@ -1300,72 +893,42 @@ function startPingLoop() {
 function connect() {
   if (document.hidden || manualDisconnect) return;
   closeSocketCleanly();
-
   const hash = new URLSearchParams(location.hash.slice(1));
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const wsUrl = hash.get("ws") ? `${proto}//${hash.get("ws")}/ws` : `${proto}//${location.host}/ws`;
-
   const sock = new WebSocket(wsUrl);
   ws = sock;
 
   sock.onopen = () => {
     if (ws !== sock) return;
     const reqSlot = slotSel.value === "auto" ? null : parseInt(slotSel.value, 10);
-    sock.send(JSON.stringify({
-      t: "hello",
-      cid: clientId,
-      slot: reqSlot,
-      name: playerName.trim() || defaultDeviceName()
-    }));
-    if (hwActive) {
-      hwLastSig = "";
-      sock.send(JSON.stringify({ t: "source", src: "gamepad" }));
-    } else if (trackpadMode) {
-      sock.send(JSON.stringify({ t: "source", src: "mouse" }));
-    }
+    sock.send(JSON.stringify({ t: "hello", cid: clientId, slot: reqSlot, name: playerName.trim() || defaultDeviceName() }));
     startPingLoop();
   };
   sock.onmessage = ev => {
     if (ws !== sock) return;
     const m = JSON.parse(ev.data);
     if (m.t === "assigned") {
-      manualDisconnect = false;
-      assignedSlotNum = m.slot + 1;
-      setSlotColor(m.slot);
-      if (m.max_players && m.max_players !== maxPlayers) {
-        maxPlayers = m.max_players;
-        populateSlots(maxPlayers);
-      }
+      manualDisconnect = false; assignedSlotNum = m.slot + 1; setSlotColor(m.slot);
+      if (m.max_players && m.max_players !== maxPlayers) { maxPlayers = m.max_players; populateSlots(maxPlayers); }
       refreshStatusText();
     } else if (m.t === "pong" && typeof m.ts === "number") {
       lastRtt = Math.max(0, Math.round(Date.now() - m.ts));
       refreshStatusText();
     } else if (m.t === "presets") {
       pcPresets = m.presets || {};
-      const hash = new URLSearchParams(location.hash.slice(1));
-      const hashPreset = hash.get("p");
+      const hashPreset = new URLSearchParams(location.hash.slice(1)).get("p");
       const savedKey = localStorage.getItem("padbridge_preset");
-      if (hashPreset && pcPresets[hashPreset]) {
-        rebuildPresetDropdown("pc:" + hashPreset);
-        loadPresetByKey("pc:" + hashPreset, true);
-      } else if (!loadedFromHash && savedKey && savedKey.startsWith("pc:") && pcPresets[savedKey.slice(3)]) {
-        rebuildPresetDropdown(savedKey);
-        loadPresetByKey(savedKey, false);
-      } else {
-        rebuildPresetDropdown();
-      }
+      if (hashPreset && pcPresets[hashPreset]) { rebuildPresetDropdown("pc:" + hashPreset); loadPresetByKey("pc:" + hashPreset, true); }
+      else if (!loadedFromHash && savedKey && savedKey.startsWith("pc:") && pcPresets[savedKey.slice(3)]) { rebuildPresetDropdown(savedKey); loadPresetByKey(savedKey, false); }
+      else rebuildPresetDropdown();
     } else if (m.t === "room_layout") {
       applyRoomLayout(m);
     } else if (m.t === "kicked") {
-      manualDisconnect = true;
-      assignedSlotNum = null;
-      lastRtt = null;
-      releaseAllInputs();
-      setStatus(false, "Disconnected", m.msg || "Disconnected by host");
-      showToast(m.msg || "Disconnected by host");
+      manualDisconnect = true; assignedSlotNum = null; lastRtt = null; releaseAllInputs();
+      setStatus(false, "Disconnected", m.msg || "Disconnected by host"); showToast(m.msg || "Disconnected by host");
     } else if (m.t === "err") {
-      assignedSlotNum = null;
-      setStatus(false, "Full", m.msg);
+      assignedSlotNum = null; setStatus(false, "Full", m.msg);
     }
   };
   sock.onclose = () => {
@@ -1375,53 +938,32 @@ function connect() {
     assignedSlotNum = null;
     if (manualDisconnect) return;
     setStatus(false, "Offline", "Reconnecting…");
-    if (!document.hidden) {
-      reconnectTimer = setTimeout(connect, 1000);
-    }
+    if (!document.hidden) reconnectTimer = setTimeout(connect, 1000);
   };
 }
+reconnectBtn.onclick = () => { manualDisconnect = false; setStatus(false, "Connecting", "Connecting…"); connect(); menuModal.classList.remove("visible"); };
 
-reconnectBtn.onclick = () => {
-  manualDisconnect = false;
-  setStatus(false, "Connecting", "Connecting…");
-  connect();
-  menuModal.classList.remove("visible");
-};
-
-// Physical Controller Passthrough (Backbone / Kishi / Bluetooth Gamepads)
+// Physical Controller Passthrough
 function getActiveHardwareGamepad() {
   if (!navigator.getGamepads) return null;
-  const list = navigator.getGamepads();
-  for (const gp of list) {
-    if (gp && gp.connected) return gp;
-  }
+  for (const gp of navigator.getGamepads()) if (gp && gp.connected) return gp;
   return null;
 }
-
 function applyRadialDeadzone(x, y, dz = 0.07) {
   const mag = Math.hypot(x, y);
   if (mag < dz) return [0, 0];
   const scale = Math.min(1, (mag - dz) / (1 - dz)) / mag;
-  return [
-    Math.round(Math.max(-1, Math.min(1, x * scale)) * 1000) / 1000,
-    Math.round(Math.max(-1, Math.min(1, y * scale)) * 1000) / 1000
-  ];
+  return [Math.round(Math.max(-1, Math.min(1, x * scale)) * 1000) / 1000, Math.round(Math.max(-1, Math.min(1, y * scale)) * 1000) / 1000];
 }
-
 function pollHardwareGamepad() {
   const gp = getActiveHardwareGamepad();
-  if (!gp) {
-    stopHardwareLoop();
-    return;
-  }
+  if (!gp) { stopHardwareLoop(); return; }
   if (!editMode && !trackpadMode && ws && ws.readyState === 1) {
     const btns = [];
     for (let i = 0; i < Math.min(gp.buttons.length, GP_BTN_MAP.length); i++) {
       const name = GP_BTN_MAP[i];
       if (name === "lt" || name === "rt") continue;
-      if (gp.buttons[i] && gp.buttons[i].pressed) {
-        btns.push(mapOutBind(name));
-      }
+      if (gp.buttons[i] && gp.buttons[i].pressed) btns.push(mapOutBind(name));
     }
     const [lx, ly] = applyRadialDeadzone(gp.axes[0] || 0, -(gp.axes[1] || 0));
     const [rx, ry] = applyRadialDeadzone(gp.axes[2] || 0, -(gp.axes[3] || 0));
@@ -1433,14 +975,12 @@ function pollHardwareGamepad() {
       hwLastSig = sig;
       ws.send(JSON.stringify({ t: "s", src: "gamepad", b: btns, a: aArr }));
       if (hwHideTouch) {
-        const activeTxt = btns.length ? btns.map(x => x.toUpperCase()).join(" ") : (lt > 0.1 || rt > 0.1 ? `LT:${lt.toFixed(1)} RT:${rt.toFixed(1)}` : "Idle");
-        hwLiveEl.textContent = `Inputs: ${activeTxt}`;
+        hwLiveEl.textContent = "Inputs: " + (btns.length ? btns.map(x => x.toUpperCase()).join(" ") : (lt > 0.1 || rt > 0.1 ? `LT:${lt.toFixed(1)} RT:${rt.toFixed(1)}` : "Idle"));
       }
     }
   }
   hwRafId = requestAnimationFrame(pollHardwareGamepad);
 }
-
 function startHardwareLoop(gp) {
   hwActive = true;
   hwNameEl.textContent = (gp.id || "Connected Controller").replace(/\s*\([^)]*\)\s*/g, " ").trim();
@@ -1449,195 +989,93 @@ function startHardwareLoop(gp) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "source", src: "gamepad" }));
   if (!hwRafId) hwRafId = requestAnimationFrame(pollHardwareGamepad);
 }
-
 function stopHardwareLoop() {
   if (hwRafId) { cancelAnimationFrame(hwRafId); hwRafId = null; }
   if (!hwActive) return;
-  hwActive = false;
-  hwLastSig = "";
-  hwOverlay.classList.remove("visible");
-  refreshStatusText();
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ t: "s", src: "touch", b: [], a: [0,0,0,0,0,0] }));
-  }
+  hwActive = false; hwLastSig = ""; hwOverlay.classList.remove("visible"); refreshStatusText();
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "s", src: "touch", b: [], a: [0,0,0,0,0,0] }));
 }
+$("hwShowTouchBtn").onclick = () => { hwHideTouch = false; hwOverlay.classList.remove("visible"); showToast("Touch overlay shown (hardware pad still active)"); };
+window.addEventListener("gamepadconnected", e => { hwHideTouch = true; startHardwareLoop(e.gamepad); showToast("Controller connected"); });
+window.addEventListener("gamepaddisconnected", () => { if (!getActiveHardwareGamepad()) { stopHardwareLoop(); showToast("Controller disconnected"); } });
+setInterval(() => { const gp = getActiveHardwareGamepad(); if (gp && !hwActive) startHardwareLoop(gp); else if (!gp && hwActive) stopHardwareLoop(); }, 1500);
 
-document.getElementById("hwShowTouchBtn").onclick = () => {
-  hwHideTouch = false;
-  hwOverlay.classList.remove("visible");
-  showToast("Touch overlay shown (hardware pad still active)");
-};
-
-window.addEventListener("gamepadconnected", e => {
-  hwHideTouch = true;
-  startHardwareLoop(e.gamepad);
-  showToast("Controller connected");
-});
-window.addEventListener("gamepaddisconnected", () => {
-  if (!getActiveHardwareGamepad()) {
-    stopHardwareLoop();
-    showToast("Controller disconnected");
-  }
-});
-setInterval(() => {
-  const gp = getActiveHardwareGamepad();
-  if (gp && !hwActive) startHardwareLoop(gp);
-  else if (!gp && hwActive) stopHardwareLoop();
-}, 1500);
-
-// Couch Trackpad Engine
+// Couch Trackpad
 let tpSpeed = parseFloat(localStorage.getItem("padbridge_tp_speed") || "1.6");
-tpSens.value = tpSpeed;
-tpSensVal.textContent = tpSpeed.toFixed(1) + "×";
-tpSens.oninput = () => {
-  tpSpeed = parseFloat(tpSens.value);
-  localStorage.setItem("padbridge_tp_speed", String(tpSpeed));
-  tpSensVal.textContent = tpSpeed.toFixed(1) + "×";
-};
-
-function sendMouse(payload) {
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "m", ...payload }));
-}
-
+tpSens.value = tpSpeed; tpSensVal.textContent = tpSpeed.toFixed(1) + "×";
+tpSens.oninput = () => { tpSpeed = parseFloat(tpSens.value); localStorage.setItem("padbridge_tp_speed", String(tpSpeed)); tpSensVal.textContent = tpSpeed.toFixed(1) + "×"; };
+function sendMouse(payload) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "m", ...payload })); }
 function setTrackpadMode(on) {
-  trackpadMode = on;
-  menuModal.classList.remove("visible");
-  trackpadOverlay.classList.toggle("visible", on);
-  menuPill.classList.toggle("hidden", on || editMode);
+  trackpadMode = on; menuModal.classList.remove("visible");
+  trackpadOverlay.classList.toggle("visible", on); menuPill.classList.toggle("hidden", on || editMode);
   if (on) {
-    releaseAllInputs();
-    hwOverlay.classList.remove("visible");
+    releaseAllInputs(); hwOverlay.classList.remove("visible");
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "source", src: "mouse" }));
   } else {
     hwOverlay.classList.toggle("visible", hwActive && hwHideTouch && !editMode);
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "source", src: hwActive ? "gamepad" : "touch" }));
   }
 }
-
-document.getElementById("trackpadBtn").onclick = () => setTrackpadMode(true);
-document.getElementById("exitTrackpadBtn").onclick = () => setTrackpadMode(false);
+$("trackpadBtn").onclick = () => setTrackpadMode(true);
+$("exitTrackpadBtn").onclick = () => setTrackpadMode(false);
 
 const tpPointers = new Map();
-let tpMaxFingers = 0;
-let tpTotalMove = 0;
-let tpStartTime = 0;
-let tpAccX = 0, tpAccY = 0, tpAccScroll = 0;
-
+let tpMaxFingers = 0, tpTotalMove = 0, tpStartTime = 0, tpAccX = 0, tpAccY = 0, tpAccScroll = 0;
 tpSurface.addEventListener("pointerdown", e => {
-  e.preventDefault();
-  tpSurface.setPointerCapture(e.pointerId);
-  if (tpPointers.size === 0) {
-    tpMaxFingers = 0;
-    tpTotalMove = 0;
-    tpStartTime = performance.now();
-    tpAccX = tpAccY = tpAccScroll = 0;
-  }
+  e.preventDefault(); tpSurface.setPointerCapture(e.pointerId);
+  if (tpPointers.size === 0) { tpMaxFingers = 0; tpTotalMove = 0; tpStartTime = performance.now(); tpAccX = tpAccY = tpAccScroll = 0; }
   tpPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   tpMaxFingers = Math.max(tpMaxFingers, tpPointers.size);
 });
-
 tpSurface.addEventListener("pointermove", e => {
   const prev = tpPointers.get(e.pointerId);
   if (!prev) return;
-  const dx = e.clientX - prev.x;
-  const dy = e.clientY - prev.y;
-  prev.x = e.clientX;
-  prev.y = e.clientY;
-  tpTotalMove += Math.hypot(dx, dy);
-
+  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  prev.x = e.clientX; prev.y = e.clientY; tpTotalMove += Math.hypot(dx, dy);
   if (tpPointers.size === 1) {
     const accel = 1 + Math.min(1.2, Math.hypot(dx, dy) / 28);
-    tpAccX += dx * tpSpeed * accel;
-    tpAccY += dy * tpSpeed * accel;
-    const mx = Math.trunc(tpAccX);
-    const my = Math.trunc(tpAccY);
-    if (mx || my) {
-      tpAccX -= mx;
-      tpAccY -= my;
-      sendMouse({ act: "move", dx: mx, dy: my });
-    }
+    tpAccX += dx * tpSpeed * accel; tpAccY += dy * tpSpeed * accel;
+    const mx = Math.trunc(tpAccX), my = Math.trunc(tpAccY);
+    if (mx || my) { tpAccX -= mx; tpAccY -= my; sendMouse({ act: "move", dx: mx, dy: my }); }
   } else if (tpPointers.size >= 2) {
     tpAccScroll += (dy / tpPointers.size) * 14;
     const sw = Math.trunc(tpAccScroll);
-    if (Math.abs(sw) >= 12) {
-      tpAccScroll -= sw;
-      sendMouse({ act: "scroll", dy: sw });
-    }
+    if (Math.abs(sw) >= 12) { tpAccScroll -= sw; sendMouse({ act: "scroll", dy: sw }); }
   }
 });
-
 function endTpPointer(e) {
   if (!tpPointers.has(e.pointerId)) return;
   tpPointers.delete(e.pointerId);
-  if (tpPointers.size === 0) {
-    const dur = performance.now() - tpStartTime;
-    if (tpTotalMove < 12 && dur < 280) {
-      if (tpMaxFingers === 1) sendMouse({ act: "click", btn: "left" });
-      else if (tpMaxFingers >= 2) sendMouse({ act: "click", btn: "right" });
-    }
+  if (tpPointers.size === 0 && tpTotalMove < 12 && (performance.now() - tpStartTime) < 280) {
+    if (tpMaxFingers === 1) sendMouse({ act: "click", btn: "left" });
+    else if (tpMaxFingers >= 2) sendMouse({ act: "click", btn: "right" });
   }
 }
 tpSurface.addEventListener("pointerup", endTpPointer);
 tpSurface.addEventListener("pointercancel", endTpPointer);
 
 function bindTpClickBtn(id, btnName) {
-  const el = document.getElementById(id);
-  el.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    el.classList.add("held");
-    sendMouse({ act: "down", btn: btnName });
-  });
-  const up = () => {
-    if (!el.classList.contains("held")) return;
-    el.classList.remove("held");
-    sendMouse({ act: "up", btn: btnName });
-  };
-  el.addEventListener("pointerup", up);
-  el.addEventListener("pointercancel", up);
+  const el = $(id);
+  el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add("held"); sendMouse({ act: "down", btn: btnName }); });
+  const up = () => { if (!el.classList.contains("held")) return; el.classList.remove("held"); sendMouse({ act: "up", btn: btnName }); };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
 }
-bindTpClickBtn("tpLeftBtn", "left");
-bindTpClickBtn("tpMidBtn", "middle");
-bindTpClickBtn("tpRightBtn", "right");
+bindTpClickBtn("tpLeftBtn", "left"); bindTpClickBtn("tpMidBtn", "middle"); bindTpClickBtn("tpRightBtn", "right");
 
-// Orientation & Post-Animation Resize Stability
+// Orientation & Resize Stability
 function updatePortraitHint(w, h) {
-  const isPortrait = h > w * 1.08;
-  if (!isPortrait) {
-    portraitDismissed = false;
-    portraitHint.classList.remove("visible");
-  } else {
-    portraitHint.classList.toggle("visible", !portraitDismissed && !editMode && !trackpadMode && !(hwActive && hwHideTouch));
-  }
+  if (h <= w * 1.08) { portraitDismissed = false; portraitHint.classList.remove("visible"); }
+  else portraitHint.classList.toggle("visible", !portraitDismissed && !editMode && !trackpadMode && !(hwActive && hwHideTouch));
 }
-
-document.getElementById("dismissPortraitBtn").onclick = () => {
-  portraitDismissed = true;
-  portraitHint.classList.remove("visible");
-};
-
+$("dismissPortraitBtn").onclick = () => { portraitDismissed = true; portraitHint.classList.remove("visible"); };
 function syncCanvasSize(force = false) {
-  const r = canvas.getBoundingClientRect();
-  const w = Math.round(r.width);
-  const h = Math.round(r.height);
+  const r = canvas.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
   if (!w || !h) return;
   updatePortraitHint(w, h);
-  if (force || w !== lastCanvasW || h !== lastCanvasH) {
-    lastCanvasW = w;
-    lastCanvasH = h;
-    renderControls();
-  }
+  if (force || w !== lastCanvasW || h !== lastCanvasH) { lastCanvasW = w; lastCanvasH = h; renderControls(); }
 }
-
-function scheduleRelayout() {
-  syncCanvasSize(false);
-  setTimeout(() => syncCanvasSize(false), 140);
-  setTimeout(() => syncCanvasSize(false), 380);
-}
-
-if (window.ResizeObserver) {
-  new ResizeObserver(() => scheduleRelayout()).observe(canvas);
-}
+function scheduleRelayout() { syncCanvasSize(false); setTimeout(() => syncCanvasSize(false), 140); setTimeout(() => syncCanvasSize(false), 380); }
+if (window.ResizeObserver) new ResizeObserver(() => scheduleRelayout()).observe(canvas);
 window.addEventListener("resize", scheduleRelayout);
 window.addEventListener("orientationchange", scheduleRelayout);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleRelayout);
@@ -1647,10 +1085,7 @@ function renderControls() {
   canvas.innerHTML = "";
   canvas.classList.toggle("edit-grid", editMode);
   const rect = canvas.getBoundingClientRect();
-  if (rect.width > 0 && rect.height > 0) {
-    lastCanvasW = Math.round(rect.width);
-    lastCanvasH = Math.round(rect.height);
-  }
+  if (rect.width > 0 && rect.height > 0) { lastCanvasW = Math.round(rect.width); lastCanvasH = Math.round(rect.height); }
 
   for (const c of controls) {
     const floating = isFloatingStick(c);
@@ -1662,77 +1097,36 @@ function renderControls() {
     el.className = `ctrl kind-${c.kind} shape-${shapeCls}` + (floating ? " stick-float" : "");
     if (editMode) el.classList.add("editing");
     if (editMode && c.id === selectedId) el.classList.add("selected");
-    el.style.left = box.leftPct + "%";
-    el.style.top = box.topPct + "%";
-    if (box.isRound) {
-      el.style.width = box.wPx + "px";
-      el.style.height = box.hPx + "px";
-    } else {
-      el.style.width = box.wPct + "%";
-      el.style.height = box.hPct + "%";
-    }
+    el.style.left = box.leftPct + "%"; el.style.top = box.topPct + "%";
+    if (box.isRound) { el.style.width = box.wPx + "px"; el.style.height = box.hPx + "px"; }
+    else { el.style.width = box.wPct + "%"; el.style.height = box.hPct + "%"; }
     el.style.setProperty("--accent", resolveColor(c));
 
     const minDim = Math.min(box.wPx, box.hPx);
-
     if (c.kind === "btn") {
       const lbl = getDisplayLabel(c);
       const scale = lbl.length <= 2 ? 0.36 : (lbl.length <= 4 ? 0.25 : 0.18);
       el.style.fontSize = Math.max(11, Math.min(34, Math.round(minDim * scale))) + "px";
-
-      const main = document.createElement("span");
-      main.textContent = lbl;
-      el.appendChild(main);
-      if (c.latch) {
-        const badge = document.createElement("span");
-        badge.className = "latch-badge";
-        badge.textContent = "HOLD";
-        el.appendChild(badge);
-      }
+      const main = document.createElement("span"); main.textContent = lbl; el.appendChild(main);
+      if (c.latch) { const b = document.createElement("span"); b.className = "latch-badge"; b.textContent = "HOLD"; el.appendChild(b); }
       const subTxt = getEditSubLabel(c);
-      if (subTxt) {
-        const sub = document.createElement("span");
-        sub.className = "edit-sub";
-        sub.textContent = subTxt;
-        el.appendChild(sub);
-      }
+      if (subTxt) { const s = document.createElement("span"); s.className = "edit-sub"; s.textContent = subTxt; el.appendChild(s); }
     } else if (c.kind === "stick") {
       const knobFs = Math.max(11, Math.min(28, Math.round((box.isRound ? box.wPx : 108) * 0.16)));
+      const knob = document.createElement("div"); knob.className = "stick-knob"; knob.style.fontSize = knobFs + "px"; knob.textContent = getDisplayLabel(c);
       if (floating) {
-        const base = document.createElement("div");
-        base.className = "float-base";
-        const knob = document.createElement("div");
-        knob.className = "stick-knob";
-        knob.style.fontSize = knobFs + "px";
-        knob.textContent = getDisplayLabel(c);
-        base.appendChild(knob);
-        const sub = document.createElement("span");
-        sub.className = "edit-sub";
-        sub.textContent = getEditSubLabel(c);
+        const base = document.createElement("div"); base.className = "float-base"; base.appendChild(knob);
+        const sub = document.createElement("span"); sub.className = "edit-sub"; sub.textContent = getEditSubLabel(c);
         el.append(base, sub);
       } else {
-        const ring = document.createElement("div");
-        ring.className = "stick-ring";
-        const knob = document.createElement("div");
-        knob.className = "stick-knob";
-        knob.style.fontSize = knobFs + "px";
-        knob.textContent = getDisplayLabel(c);
-        el.append(ring, knob);
+        const ring = document.createElement("div"); ring.className = "stick-ring"; el.append(ring, knob);
       }
     } else if (c.kind === "dpad") {
       el.style.fontSize = Math.max(10, Math.min(24, Math.round(minDim * 0.13))) + "px";
-      el.innerHTML = `
-        <div class="dpad-arm dpad-u" data-d="up">▲</div>
-        <div class="dpad-arm dpad-d" data-d="down">▼</div>
-        <div class="dpad-arm dpad-l" data-d="left">◀</div>
-        <div class="dpad-arm dpad-r" data-d="right">▶</div>`;
+      el.innerHTML = `<div class="dpad-arm dpad-u" data-d="up">▲</div><div class="dpad-arm dpad-d" data-d="down">▼</div><div class="dpad-arm dpad-l" data-d="left">◀</div><div class="dpad-arm dpad-r" data-d="right">▶</div>`;
     }
 
-    const rz = document.createElement("div");
-    rz.className = "resize-handle";
-    rz.textContent = "⤡";
-    el.appendChild(rz);
-
+    const rz = document.createElement("div"); rz.className = "resize-handle"; rz.textContent = "⤡"; el.appendChild(rz);
     attachPointerHandlers(c, el, rz);
     canvas.appendChild(el);
   }
@@ -1742,73 +1136,31 @@ function renderControls() {
 
 function attachPointerHandlers(c, el, rz) {
   let editDrag = null;
-
   el.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    e.stopPropagation();
-    addMenu.classList.remove("visible");
-
+    e.preventDefault(); e.stopPropagation(); addMenu.classList.remove("visible");
     if (editMode) {
-      el.setPointerCapture(e.pointerId);
-      selectedId = c.id;
+      el.setPointerCapture(e.pointerId); selectedId = c.id;
       canvas.querySelectorAll(".ctrl.selected").forEach(n => n.classList.remove("selected"));
-      el.classList.add("selected");
-      refreshInspector();
-      const rect = canvas.getBoundingClientRect();
-      const box = getControlBox(c, rect.width, rect.height);
-      editDrag = {
-        mode: e.target === rz ? "resize" : "move",
-        pid: e.pointerId,
-        sx: e.clientX, sy: e.clientY,
-        ox: box.leftPct, oy: box.topPct,
-        ow: box.wPct, oh: box.hPct,
-        os: box.s, isRound: box.isRound, rect
-      };
+      el.classList.add("selected"); refreshInspector();
+      const rect = canvas.getBoundingClientRect(), box = getControlBox(c, rect.width, rect.height);
+      editDrag = { mode: e.target === rz ? "resize" : "move", pid: e.pointerId, sx: e.clientX, sy: e.clientY, ox: box.leftPct, oy: box.topPct, ow: box.wPct, oh: box.hPct, os: box.s, isRound: box.isRound, rect };
       return;
     }
-
     if (navigator.vibrate) navigator.vibrate(10);
-
     if (c.kind === "btn") {
-      if (c.latch) {
-        if (latchedIds.has(c.id)) latchedIds.delete(c.id);
-        else latchedIds.add(c.id);
-        updateButtonVisuals();
-        scheduleSend(true);
-        return;
-      }
-      activePointers.set(e.pointerId, { kind: "btn", ctrlId: c.id });
-      updateButtonVisuals();
-      scheduleSend(true);
+      if (c.latch) { latchedIds.has(c.id) ? latchedIds.delete(c.id) : latchedIds.add(c.id); updateButtonVisuals(); scheduleSend(true); return; }
+      activePointers.set(e.pointerId, { kind: "btn", ctrlId: c.id }); updateButtonVisuals(); scheduleSend(true);
     } else if (c.kind === "stick") {
-      for (const existing of activePointers.values()) {
-        if (existing.kind === "stick" && existing.ctrlId === c.id) return;
-      }
+      for (const ex of activePointers.values()) if (ex.kind === "stick" && ex.ctrlId === c.id) return;
       el.setPointerCapture(e.pointerId);
-      const rect = el.getBoundingClientRect();
-      const floating = isFloatingStick(c);
-      const base = floating ? el.querySelector(".float-base") : null;
-      const p = {
-        kind: "stick", ctrlId: c.id, axis: c.bind, sens: Number(c.sens || 1.0),
-        el, rect, floating, base,
-        knob: el.querySelector(".stick-knob"),
-        originX: floating ? e.clientX : rect.left + rect.width / 2,
-        originY: floating ? e.clientY : rect.top + rect.height / 2
-      };
-      if (floating && base) {
-        base.style.left = (e.clientX - rect.left) + "px";
-        base.style.top = (e.clientY - rect.top) + "px";
-        base.classList.add("engaged");
-      }
-      activePointers.set(e.pointerId, p);
-      updateStick(p, e.clientX, e.clientY);
-      scheduleSend(true);
+      const rect = el.getBoundingClientRect(), floating = isFloatingStick(c), base = floating ? el.querySelector(".float-base") : null;
+      const p = { kind: "stick", ctrlId: c.id, axis: c.bind, sens: Number(c.sens || 1.0), el, rect, floating, base, knob: el.querySelector(".stick-knob"), originX: floating ? e.clientX : rect.left + rect.width / 2, originY: floating ? e.clientY : rect.top + rect.height / 2 };
+      if (floating && base) { base.style.left = (e.clientX - rect.left) + "px"; base.style.top = (e.clientY - rect.top) + "px"; base.classList.add("engaged"); }
+      activePointers.set(e.pointerId, p); updateStick(p, e.clientX, e.clientY); scheduleSend(true);
     } else if (c.kind === "dpad") {
       el.setPointerCapture(e.pointerId);
       const p = { kind: "dpad", el, rect: el.getBoundingClientRect(), dirs: [] };
-      activePointers.set(e.pointerId, p);
-      updateDpad(p, e.clientX, e.clientY);
-      scheduleSend(true);
+      activePointers.set(e.pointerId, p); updateDpad(p, e.clientX, e.clientY); scheduleSend(true);
     }
   });
 
@@ -1818,80 +1170,45 @@ function attachPointerHandlers(c, el, rz) {
       const snap = v => snapToGrid ? Math.round(v / 2) * 2 : Math.round(v * 10) / 10;
       const dxPct = ((e.clientX - editDrag.sx) / editDrag.rect.width) * 100;
       const dyPct = ((e.clientY - editDrag.sy) / editDrag.rect.height) * 100;
-
       if (editDrag.mode === "move") {
         c.x = Math.max(0, Math.min(100 - editDrag.ow, snap(editDrag.ox + dxPct)));
         c.y = Math.max(0, Math.min(100 - editDrag.oh, snap(editDrag.oy + dyPct)));
-        c.w = editDrag.ow;
-        c.h = editDrag.oh;
-        el.style.left = c.x + "%";
-        el.style.top = c.y + "%";
-        dockInspectorFor(c);
+        c.w = editDrag.ow; c.h = editDrag.oh;
+        el.style.left = c.x + "%"; el.style.top = c.y + "%"; dockInspectorFor(c);
       } else if (editDrag.isRound) {
         const minSide = Math.min(editDrag.rect.width, editDrag.rect.height);
-        const deltaPx = Math.max(e.clientX - editDrag.sx, e.clientY - editDrag.sy);
-        const nextS = Math.max(10, Math.min(100, snap(editDrag.os + (deltaPx / minSide) * 100)));
+        const nextS = Math.max(10, Math.min(100, snap(editDrag.os + (Math.max(e.clientX - editDrag.sx, e.clientY - editDrag.sy) / minSide) * 100)));
         c.s = nextS;
-        const px = Math.max(34, (nextS / 100) * minSide);
-        const wPct = (px / editDrag.rect.width) * 100;
-        const hPct = (px / editDrag.rect.height) * 100;
-        c.x = Math.max(0, Math.min(100 - wPct, editDrag.ox));
-        c.y = Math.max(0, Math.min(100 - hPct, editDrag.oy));
-        c.w = wPct;
-        c.h = hPct;
-        el.style.width = px + "px";
-        el.style.height = px + "px";
-        el.style.left = c.x + "%";
-        el.style.top = c.y + "%";
-        inspS.value = Math.round(nextS);
-        inspSVal.textContent = Math.round(nextS) + "%";
+        const px = Math.max(34, (nextS / 100) * minSide), wPct = (px / editDrag.rect.width) * 100, hPct = (px / editDrag.rect.height) * 100;
+        c.x = Math.max(0, Math.min(100 - wPct, editDrag.ox)); c.y = Math.max(0, Math.min(100 - hPct, editDrag.oy)); c.w = wPct; c.h = hPct;
+        el.style.width = px + "px"; el.style.height = px + "px"; el.style.left = c.x + "%"; el.style.top = c.y + "%";
+        inspS.value = Math.round(nextS); inspSVal.textContent = Math.round(nextS) + "%";
       } else {
         c.w = Math.max(6, Math.min(100 - c.x, snap(editDrag.ow + dxPct)));
         c.h = Math.max(8, Math.min(100 - c.y, snap(editDrag.oh + dyPct)));
-        el.style.width = c.w + "%";
-        el.style.height = c.h + "%";
+        el.style.width = c.w + "%"; el.style.height = c.h + "%";
         inspW.value = Math.round(c.w); inspWVal.textContent = Math.round(c.w) + "%";
         inspH.value = Math.round(c.h); inspHVal.textContent = Math.round(c.h) + "%";
       }
       return;
     }
-
     const p = activePointers.get(e.pointerId);
     if (!p) return;
-    if (p.kind === "stick") {
-      updateStick(p, e.clientX, e.clientY);
-      scheduleSend(false);
-    } else if (p.kind === "dpad") {
-      if (updateDpad(p, e.clientX, e.clientY)) scheduleSend(true);
-    }
+    if (p.kind === "stick") { updateStick(p, e.clientX, e.clientY); scheduleSend(false); }
+    else if (p.kind === "dpad" && updateDpad(p, e.clientX, e.clientY)) scheduleSend(true);
   });
 
   const endEditOrCaptured = e => {
-    if (editDrag && editDrag.pid === e.pointerId) {
-      const wasResize = editDrag.mode === "resize";
-      editDrag = null;
-      if (wasResize) renderControls();
-      return;
-    }
+    if (editDrag && editDrag.pid === e.pointerId) { const wasRz = editDrag.mode === "resize"; editDrag = null; if (wasRz) renderControls(); return; }
     const p = activePointers.get(e.pointerId);
     if (!p || p.kind === "btn") return;
     activePointers.delete(e.pointerId);
-
     if (p.kind === "stick") {
-      axes[p.axis + "x"] = 0;
-      axes[p.axis + "y"] = 0;
-      p.knob.style.transform = "translate(0,0)";
-      if (p.floating && p.base) {
-        p.base.classList.remove("engaged");
-        p.base.style.left = "50%";
-        p.base.style.top = "50%";
-      }
-    } else if (p.kind === "dpad") {
-      p.el.querySelectorAll(".dpad-arm").forEach(a => a.classList.remove("lit"));
-    }
+      axes[p.axis + "x"] = 0; axes[p.axis + "y"] = 0; p.knob.style.transform = "translate(0,0)";
+      if (p.floating && p.base) { p.base.classList.remove("engaged"); p.base.style.left = "50%"; p.base.style.top = "50%"; }
+    } else if (p.kind === "dpad") p.el.querySelectorAll(".dpad-arm").forEach(a => a.classList.remove("lit"));
     scheduleSend(true);
   };
-
   el.addEventListener("pointerup", endEditOrCaptured);
   el.addEventListener("pointercancel", endEditOrCaptured);
 }
@@ -1900,66 +1217,38 @@ window.addEventListener("pointermove", e => {
   if (editMode || trackpadMode) return;
   const p = activePointers.get(e.pointerId);
   if (!p || p.kind !== "btn") return;
-
   const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".ctrl.kind-btn");
   if (!target) return;
   const nextCtrl = controls.find(x => x.id === target.dataset.id);
-  if (!nextCtrl || nextCtrl.latch) return;
-
-  if (p.ctrlId !== nextCtrl.id) {
-    p.ctrlId = nextCtrl.id;
-    if (navigator.vibrate) navigator.vibrate(8);
-    updateButtonVisuals();
-    scheduleSend(true);
-  }
+  if (!nextCtrl || nextCtrl.latch || p.ctrlId === nextCtrl.id) return;
+  p.ctrlId = nextCtrl.id;
+  if (navigator.vibrate) navigator.vibrate(8);
+  updateButtonVisuals(); scheduleSend(true);
 });
-
 function endRolledButton(e) {
   const p = activePointers.get(e.pointerId);
   if (!p || p.kind !== "btn") return;
-  activePointers.delete(e.pointerId);
-  updateButtonVisuals();
-  scheduleSend(true);
+  activePointers.delete(e.pointerId); updateButtonVisuals(); scheduleSend(true);
 }
 window.addEventListener("pointerup", endRolledButton);
 window.addEventListener("pointercancel", endRolledButton);
 
 function updateStick(p, px, py) {
-  const maxR = p.floating
-    ? Math.max(38, Math.min(Math.min(p.rect.width, p.rect.height) * 0.36, 62))
-    : Math.min(p.rect.width, p.rect.height) * 0.42;
-  let dx = px - p.originX;
-  let dy = py - p.originY;
+  const maxR = p.floating ? Math.max(38, Math.min(Math.min(p.rect.width, p.rect.height) * 0.36, 62)) : Math.min(p.rect.width, p.rect.height) * 0.42;
+  let dx = px - p.originX, dy = py - p.originY;
   const dist = Math.hypot(dx, dy);
-  if (dist > maxR) {
-    dx = (dx / dist) * maxR;
-    dy = (dy / dist) * maxR;
-  }
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
   p.knob.style.transform = `translate(${dx}px, ${dy}px)`;
-
-  const rawMag = Math.min(1, dist / maxR);
-  const deadzone = 0.08;
-  if (rawMag < deadzone) {
-    axes[p.axis + "x"] = 0;
-    axes[p.axis + "y"] = 0;
-    return;
-  }
-  const scaled = (rawMag - deadzone) / (1 - deadzone);
-  const ux = dx / (dist || 1);
-  const uy = -dy / (dist || 1);
-  const boost = 1.12 * (p.sens || 1.0);
-  axes[p.axis + "x"] = Math.max(-1, Math.min(1, ux * scaled * boost));
-  axes[p.axis + "y"] = Math.max(-1, Math.min(1, uy * scaled * boost));
+  const rawMag = Math.min(1, dist / maxR), deadzone = 0.08;
+  if (rawMag < deadzone) { axes[p.axis + "x"] = 0; axes[p.axis + "y"] = 0; return; }
+  const scaled = (rawMag - deadzone) / (1 - deadzone), boost = 1.12 * (p.sens || 1.0);
+  axes[p.axis + "x"] = Math.max(-1, Math.min(1, (dx / (dist || 1)) * scaled * boost));
+  axes[p.axis + "y"] = Math.max(-1, Math.min(1, (-dy / (dist || 1)) * scaled * boost));
 }
-
 function updateDpad(p, px, py) {
-  const cx = p.rect.left + p.rect.width / 2;
-  const cy = p.rect.top + p.rect.height / 2;
-  const dx = px - cx;
-  const dy = py - cy;
-  const minR = Math.min(p.rect.width, p.rect.height) * 0.14;
+  const dx = px - (p.rect.left + p.rect.width / 2), dy = py - (p.rect.top + p.rect.height / 2);
   let next = [];
-  if (Math.hypot(dx, dy) > minR) {
+  if (Math.hypot(dx, dy) > Math.min(p.rect.width, p.rect.height) * 0.14) {
     const deg = Math.atan2(dy, dx) * (180 / Math.PI);
     if (deg >= -157.5 && deg <= -22.5) next.push("up");
     if (deg >= 22.5 && deg <= 157.5) next.push("down");
@@ -1968,287 +1257,135 @@ function updateDpad(p, px, py) {
   }
   const changed = next.join(",") !== p.dirs.join(",");
   p.dirs = next;
-  p.el.querySelectorAll(".dpad-arm").forEach(a => {
-    a.classList.toggle("lit", next.includes(a.dataset.d));
-  });
+  p.el.querySelectorAll(".dpad-arm").forEach(a => a.classList.toggle("lit", next.includes(a.dataset.d)));
   return changed;
 }
 
-// Smart Opposite-Side Inspector
 function dockInspectorFor(c) {
-  const rect = canvas.getBoundingClientRect();
-  const box = getControlBox(c, rect.width, rect.height);
-  const centerX = box.leftPct + box.wPct / 2;
-  inspector.classList.toggle("dock-right", centerX < 50);
-  inspector.classList.toggle("dock-left", centerX >= 50);
+  const rect = canvas.getBoundingClientRect(), box = getControlBox(c, rect.width, rect.height);
+  const cx = box.leftPct + box.wPct / 2;
+  inspector.classList.toggle("dock-right", cx < 50);
+  inspector.classList.toggle("dock-left", cx >= 50);
 }
-
 function refreshInspector() {
   const c = controls.find(x => x.id === selectedId);
-  if (!editMode || !c) {
-    inspector.classList.remove("visible");
-    return;
-  }
-  const rect = canvas.getBoundingClientRect();
-  const box = getControlBox(c, rect.width, rect.height);
-  dockInspectorFor(c);
-  inspector.classList.add("visible");
+  if (!editMode || !c) { inspector.classList.remove("visible"); return; }
+  const rect = canvas.getBoundingClientRect(), box = getControlBox(c, rect.width, rect.height);
+  dockInspectorFor(c); inspector.classList.add("visible");
   inspTitle.textContent = c.kind === "btn" ? "Edit Button" : c.kind === "stick" ? "Edit Stick" : "Edit D-Pad";
-
   if (document.activeElement !== inspLabel) inspLabel.value = c.label || "";
   inspLabel.placeholder = `Auto (${getAutoLabel(c)})`;
 
   if (box.isRound) {
-    inspSizeRow.style.display = "flex";
-    inspWHRows.style.display = "none";
-    inspS.value = Math.round(box.s);
-    inspSVal.textContent = Math.round(box.s) + "%";
+    inspSizeRow.style.display = "flex"; inspWHRows.style.display = "none";
+    inspS.value = Math.round(box.s); inspSVal.textContent = Math.round(box.s) + "%";
   } else {
-    inspSizeRow.style.display = "none";
-    inspWHRows.style.display = "flex";
+    inspSizeRow.style.display = "none"; inspWHRows.style.display = "flex";
     inspW.value = Math.round(c.w); inspWVal.textContent = Math.round(c.w) + "%";
     inspH.value = Math.round(c.h); inspHVal.textContent = Math.round(c.h) + "%";
   }
 
   if (c.kind === "btn") {
-    inspShape.style.display = "block";
-    inspShape.innerHTML = BTN_SHAPE_OPTIONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
-    inspShape.value = c.shape || "circle";
-    inspLatchRow.style.display = "flex";
-    inspLatch.textContent = `Tap-to-Hold: ${c.latch ? "ON" : "OFF"}`;
-    inspLatch.classList.toggle("toggle-on", Boolean(c.latch));
+    inspShape.style.display = "block"; inspShape.innerHTML = BTN_SHAPE_OPTIONS.map(([v,t]) => `<option value="${v}">${t}</option>`).join(""); inspShape.value = c.shape || "circle";
+    inspLatchRow.style.display = "flex"; inspLatch.textContent = `Tap-to-Hold: ${c.latch ? "ON" : "OFF"}`; inspLatch.classList.toggle("toggle-on", Boolean(c.latch));
     inspSensRow.style.display = "none";
-
-    const btnEntries = Object.entries(GLYPH_CATALOG[glyphStyle] || GLYPH_CATALOG.nintendo);
-    inspBind.innerHTML = btnEntries.map(([k, i]) => `<option value="${k}">${i.desc}</option>`).join("");
-    inspBind.value = c.bind;
-
-    inspBind2.style.display = "block";
-    inspBind2.innerHTML = `<option value="">2nd Combo: None</option>` +
-      btnEntries.map(([k, i]) => `<option value="${k}">+ ${i.desc}</option>`).join("");
-    inspBind2.value = c.bind2 || "";
+    const entries = Object.entries(GLYPH_CATALOG[glyphStyle] || GLYPH_CATALOG.nintendo);
+    inspBind.innerHTML = entries.map(([k,i]) => `<option value="${k}">${i.desc}</option>`).join(""); inspBind.value = c.bind;
+    inspBind2.style.display = "block"; inspBind2.innerHTML = `<option value="">2nd Combo: None</option>` + entries.map(([k,i]) => `<option value="${k}">+ ${i.desc}</option>`).join(""); inspBind2.value = c.bind2 || "";
   } else if (c.kind === "stick") {
-    inspShape.style.display = "block";
-    inspShape.innerHTML = STICK_SHAPE_OPTIONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
-    inspShape.value = isFloatingStick(c) ? c.shape : "circle";
-    inspLatchRow.style.display = "none";
-    inspBind2.style.display = "none";
-    inspSensRow.style.display = "flex";
-    const sv = Number(c.sens || 1.0);
-    inspSens.value = sv;
-    inspSensVal.textContent = sv.toFixed(1) + "×";
-
-    inspBind.innerHTML = STICK_BINDINGS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
-    inspBind.value = c.bind;
+    inspShape.style.display = "block"; inspShape.innerHTML = STICK_SHAPE_OPTIONS.map(([v,t]) => `<option value="${v}">${t}</option>`).join(""); inspShape.value = isFloatingStick(c) ? c.shape : "circle";
+    inspLatchRow.style.display = "none"; inspBind2.style.display = "none"; inspSensRow.style.display = "flex";
+    const sv = Number(c.sens || 1.0); inspSens.value = sv; inspSensVal.textContent = sv.toFixed(1) + "×";
+    inspBind.innerHTML = STICK_BINDINGS.map(([v,t]) => `<option value="${v}">${t}</option>`).join(""); inspBind.value = c.bind;
   } else {
-    inspShape.style.display = "none";
-    inspLatchRow.style.display = "none";
-    inspBind2.style.display = "none";
-    inspSensRow.style.display = "none";
-    inspBind.innerHTML = `<option value="dpad">8-Way D-Pad</option>`;
-    inspBind.value = "dpad";
+    inspShape.style.display = "none"; inspLatchRow.style.display = "none"; inspBind2.style.display = "none"; inspSensRow.style.display = "none";
+    inspBind.innerHTML = `<option value="dpad">8-Way D-Pad</option>`; inspBind.value = "dpad";
   }
 
   const isAutoCol = (c.color === -1 || c.color === null || c.color === undefined);
-  const autoHtml = `<button class="swatch auto-swatch ${isAutoCol ? "picked" : ""}" data-idx="-1" title="Auto Console Color"></button>`;
-  inspColors.innerHTML = autoHtml + COLORS.map((col, idx) =>
-    `<button class="swatch ${c.color === idx ? "picked" : ""}" style="background:${col}" data-idx="${idx}"></button>`
-  ).join("");
-  inspColors.querySelectorAll(".swatch").forEach(btn => {
-    btn.onclick = () => { c.color = parseInt(btn.dataset.idx, 10); isDirty = true; renderControls(); };
-  });
+  inspColors.innerHTML = `<button class="swatch auto-swatch ${isAutoCol ? "picked" : ""}" data-idx="-1" title="Auto Console Color"></button>` +
+    COLORS.map((col, idx) => `<button class="swatch ${c.color === idx ? "picked" : ""}" style="background:${col}" data-idx="${idx}"></button>`).join("");
+  inspColors.querySelectorAll(".swatch").forEach(btn => { btn.onclick = () => { c.color = parseInt(btn.dataset.idx, 10); isDirty = true; renderControls(); }; });
 }
 
-document.getElementById("closeInspBtn").onclick = () => { selectedId = null; renderControls(); };
-inspLabel.oninput = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (c) { c.label = inspLabel.value; isDirty = true; renderControls(); }
-};
-inspBind.onchange = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (c) { c.bind = inspBind.value; isDirty = true; renderControls(); }
-};
-inspBind2.onchange = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (c) { c.bind2 = inspBind2.value; isDirty = true; renderControls(); }
-};
-inspSens.oninput = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (!c) return;
-  c.sens = parseFloat(inspSens.value);
-  inspSensVal.textContent = c.sens.toFixed(1) + "×";
-  isDirty = true;
-};
+$("closeInspBtn").onclick = () => { selectedId = null; renderControls(); };
+inspLabel.oninput = () => { const c = controls.find(x => x.id === selectedId); if (c) { c.label = inspLabel.value; isDirty = true; renderControls(); } };
+inspBind.onchange = () => { const c = controls.find(x => x.id === selectedId); if (c) { c.bind = inspBind.value; isDirty = true; renderControls(); } };
+inspBind2.onchange = () => { const c = controls.find(x => x.id === selectedId); if (c) { c.bind2 = inspBind2.value; isDirty = true; renderControls(); } };
+inspSens.oninput = () => { const c = controls.find(x => x.id === selectedId); if (!c) return; c.sens = parseFloat(inspSens.value); inspSensVal.textContent = c.sens.toFixed(1) + "×"; isDirty = true; };
 inspShape.onchange = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (!c) return;
-  const rect = canvas.getBoundingClientRect();
-  const prevBox = getControlBox(c, rect.width, rect.height);
+  const c = controls.find(x => x.id === selectedId); if (!c) return;
+  const rect = canvas.getBoundingClientRect(), prevBox = getControlBox(c, rect.width, rect.height);
   c.shape = inspShape.value;
-  if (isRoundControl(c)) {
-    const minSide = Math.min(rect.width, rect.height);
-    c.s = Math.max(10, Math.min(100, Math.round((Math.min(prevBox.wPx, prevBox.hPx) / minSide) * 100)));
-  } else {
-    c.x = Math.round(prevBox.leftPct);
-    c.y = Math.round(prevBox.topPct);
-    c.w = Math.max(6, Math.min(100 - c.x, Math.round(prevBox.wPct)));
-    c.h = Math.max(8, Math.min(100 - c.y, Math.round(prevBox.hPct)));
-    delete c.s;
-  }
-  isDirty = true;
-  renderControls();
+  if (isRoundControl(c)) c.s = Math.max(10, Math.min(100, Math.round((Math.min(prevBox.wPx, prevBox.hPx) / Math.min(rect.width, rect.height)) * 100)));
+  else { c.x = Math.round(prevBox.leftPct); c.y = Math.round(prevBox.topPct); c.w = Math.max(6, Math.min(100 - c.x, Math.round(prevBox.wPct))); c.h = Math.max(8, Math.min(100 - c.y, Math.round(prevBox.hPct))); delete c.s; }
+  isDirty = true; renderControls();
 };
-inspLatch.onclick = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (c) { c.latch = !c.latch; isDirty = true; renderControls(); }
-};
+inspLatch.onclick = () => { const c = controls.find(x => x.id === selectedId); if (c) { c.latch = !c.latch; isDirty = true; renderControls(); } };
 inspS.oninput = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (!c) return;
-  const rect = canvas.getBoundingClientRect();
-  const prevBox = getControlBox(c, rect.width, rect.height);
-  const cx = prevBox.leftPct + prevBox.wPct / 2;
-  const cy = prevBox.topPct + prevBox.hPct / 2;
-
+  const c = controls.find(x => x.id === selectedId); if (!c) return;
+  const rect = canvas.getBoundingClientRect(), prevBox = getControlBox(c, rect.width, rect.height);
+  const cx = prevBox.leftPct + prevBox.wPct / 2, cy = prevBox.topPct + prevBox.hPct / 2;
   c.s = parseInt(inspS.value, 10);
-  const minSide = Math.min(rect.width, rect.height);
-  const px = Math.max(34, (c.s / 100) * minSide);
-  const wPct = (px / rect.width) * 100;
-  const hPct = (px / rect.height) * 100;
-  c.x = Math.max(0, Math.min(100 - wPct, cx - wPct / 2));
-  c.y = Math.max(0, Math.min(100 - hPct, cy - hPct / 2));
-  c.w = wPct;
-  c.h = hPct;
-  isDirty = true;
-  inspSVal.textContent = c.s + "%";
+  const px = Math.max(34, (c.s / 100) * Math.min(rect.width, rect.height)), wPct = (px / rect.width) * 100, hPct = (px / rect.height) * 100;
+  c.x = Math.max(0, Math.min(100 - wPct, cx - wPct / 2)); c.y = Math.max(0, Math.min(100 - hPct, cy - hPct / 2)); c.w = wPct; c.h = hPct;
+  isDirty = true; inspSVal.textContent = c.s + "%";
   const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`);
   if (el) {
-    el.style.width = px + "px";
-    el.style.height = px + "px";
-    el.style.left = c.x + "%";
-    el.style.top = c.y + "%";
+    el.style.width = px + "px"; el.style.height = px + "px"; el.style.left = c.x + "%"; el.style.top = c.y + "%";
     const knob = el.querySelector(".stick-knob");
     if (knob) knob.style.fontSize = Math.max(11, Math.min(28, Math.round(px * 0.16))) + "px";
-    else if (c.kind === "btn") {
-      const lbl = getDisplayLabel(c);
-      const scale = lbl.length <= 2 ? 0.36 : (lbl.length <= 4 ? 0.25 : 0.18);
-      el.style.fontSize = Math.max(11, Math.min(34, Math.round(px * scale))) + "px";
-    } else if (c.kind === "dpad") {
-      el.style.fontSize = Math.max(10, Math.min(24, Math.round(px * 0.13))) + "px";
-    }
+    else if (c.kind === "btn") { const l = getDisplayLabel(c); el.style.fontSize = Math.max(11, Math.min(34, Math.round(px * (l.length<=2?0.36:l.length<=4?0.25:0.18)))) + "px"; }
+    else if (c.kind === "dpad") el.style.fontSize = Math.max(10, Math.min(24, Math.round(px * 0.13))) + "px";
   }
 };
 inspW.oninput = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (!c) return;
-  c.w = parseInt(inspW.value, 10);
-  if (c.x + c.w > 100) c.x = Math.max(0, 100 - c.w);
-  isDirty = true;
-  inspWVal.textContent = c.w + "%";
-  const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`);
-  if (el) { el.style.width = c.w + "%"; el.style.left = c.x + "%"; }
+  const c = controls.find(x => x.id === selectedId); if (!c) return;
+  c.w = parseInt(inspW.value, 10); if (c.x + c.w > 100) c.x = Math.max(0, 100 - c.w);
+  isDirty = true; inspWVal.textContent = c.w + "%";
+  const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`); if (el) { el.style.width = c.w + "%"; el.style.left = c.x + "%"; }
 };
 inspH.oninput = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (!c) return;
-  c.h = parseInt(inspH.value, 10);
-  if (c.y + c.h > 100) c.y = Math.max(0, 100 - c.h);
-  isDirty = true;
-  inspHVal.textContent = c.h + "%";
-  const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`);
-  if (el) { el.style.height = c.h + "%"; el.style.top = c.y + "%"; }
+  const c = controls.find(x => x.id === selectedId); if (!c) return;
+  c.h = parseInt(inspH.value, 10); if (c.y + c.h > 100) c.y = Math.max(0, 100 - c.h);
+  isDirty = true; inspHVal.textContent = c.h + "%";
+  const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`); if (el) { el.style.height = c.h + "%"; el.style.top = c.y + "%"; }
 };
-document.getElementById("inspDup").onclick = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (!c) return;
-  const copy = {
-    ...c, id: "c_" + Date.now(),
-    x: Math.min(88, c.x + 4),
-    y: Math.min(82, c.y + 4)
-  };
-  controls.push(copy);
-  selectedId = copy.id;
-  isDirty = true;
-  renderControls();
+$("inspDup").onclick = () => {
+  const c = controls.find(x => x.id === selectedId); if (!c) return;
+  const copy = { ...c, id: "c_" + Date.now(), x: Math.min(88, c.x + 4), y: Math.min(82, c.y + 4) };
+  controls.push(copy); selectedId = copy.id; isDirty = true; renderControls();
 };
-document.getElementById("inspDel").onclick = () => {
-  controls = controls.filter(x => x.id !== selectedId);
-  selectedId = null;
-  isDirty = true;
-  renderControls();
-};
+$("inspDel").onclick = () => { controls = controls.filter(x => x.id !== selectedId); selectedId = null; isDirty = true; renderControls(); };
 
-// Edit Mode Centered Bar Controls
 addMenuBtn.onclick = e => {
   e.stopPropagation();
-  const r = addMenuBtn.getBoundingClientRect();
-  addMenu.style.left = Math.max(8, Math.min(window.innerWidth - 144, r.left)) + "px";
+  addMenu.style.left = Math.max(8, Math.min(window.innerWidth - 144, addMenuBtn.getBoundingClientRect().left)) + "px";
   addMenu.classList.toggle("visible");
 };
-document.getElementById("addBtn").onclick = () => {
-  const item = { id: "b_" + Date.now(), kind: "btn", bind: "b", bind2: "", label: "", x: 45, y: 40, w: 10, h: 20, s: 20, shape: "circle", color: -1, latch: false };
-  controls.push(item); selectedId = item.id; isDirty = true;
-  addMenu.classList.remove("visible");
-  renderControls();
-};
-document.getElementById("addStick").onclick = () => {
-  const item = { id: "s_" + Date.now(), kind: "stick", bind: "l", label: "", x: 39, y: 29, w: 22, h: 42, s: 42, shape: "circle", color: 0, sens: 1.0 };
-  controls.push(item); selectedId = item.id; isDirty = true;
-  addMenu.classList.remove("visible");
-  renderControls();
-};
-document.getElementById("addDpad").onclick = () => {
-  const item = { id: "d_" + Date.now(), kind: "dpad", bind: "dpad", label: "", x: 41, y: 32, w: 18, h: 36, s: 36, shape: "rect", color: 5 };
-  controls.push(item); selectedId = item.id; isDirty = true;
-  addMenu.classList.remove("visible");
-  renderControls();
-};
-document.getElementById("clearAllBtn").onclick = () => {
-  addMenu.classList.remove("visible");
-  if (!confirm("Remove all buttons from the screen?")) return;
-  controls = [];
-  selectedId = null;
-  isDirty = true;
-  renderControls();
-};
-
-document.getElementById("flipEditBtn").onclick = () => {
+$("addBtn").onclick = () => { const it = { id:"b_"+Date.now(), kind:"btn", bind:"b", bind2:"", label:"", x:45, y:40, w:10, h:20, s:20, shape:"circle", color:-1, latch:false }; controls.push(it); selectedId = it.id; isDirty = true; addMenu.classList.remove("visible"); renderControls(); };
+$("addStick").onclick = () => { const it = { id:"s_"+Date.now(), kind:"stick", bind:"l", label:"", x:39, y:29, w:22, h:42, s:42, shape:"circle", color:0, sens:1.0 }; controls.push(it); selectedId = it.id; isDirty = true; addMenu.classList.remove("visible"); renderControls(); };
+$("addDpad").onclick = () => { const it = { id:"d_"+Date.now(), kind:"dpad", bind:"dpad", label:"", x:41, y:32, w:18, h:36, s:36, shape:"rect", color:5 }; controls.push(it); selectedId = it.id; isDirty = true; addMenu.classList.remove("visible"); renderControls(); };
+$("clearAllBtn").onclick = () => { addMenu.classList.remove("visible"); if (!confirm("Remove all buttons from the screen?")) return; controls = []; selectedId = null; isDirty = true; renderControls(); };
+$("flipEditBtn").onclick = () => {
   editBarPos = editBarPos === "top" ? "bottom" : "top";
-  [editBar, addMenu].forEach(el => {
-    el.classList.toggle("top", editBarPos === "top");
-    el.classList.toggle("bottom", editBarPos === "bottom");
-  });
+  [editBar, addMenu].forEach(el => { el.classList.toggle("top", editBarPos === "top"); el.classList.toggle("bottom", editBarPos === "bottom"); });
 };
-document.getElementById("snapBtn").onclick = e => {
-  snapToGrid = !snapToGrid;
-  e.target.textContent = snapToGrid ? "Snap" : "Free";
-  e.target.classList.toggle("primary", snapToGrid);
-};
-document.getElementById("snapBtn").classList.add("primary");
+$("snapBtn").onclick = e => { snapToGrid = !snapToGrid; e.target.textContent = snapToGrid ? "Snap" : "Free"; e.target.classList.toggle("primary", snapToGrid); };
+$("snapBtn").classList.add("primary");
 
-// Save / Delete PC Presets
-document.getElementById("savePcBtn").onclick = async () => {
-  const suggested = currentPresetKey.startsWith("pc:") ? currentPresetKey.slice(3) : "";
-  const name = prompt("Save preset to PC as:", suggested);
+$("savePcBtn").onclick = async () => {
+  const name = prompt("Save preset to PC as:", currentPresetKey.startsWith("pc:") ? currentPresetKey.slice(3) : "");
   if (!name || !name.trim()) return;
   try {
-    const res = await fetch("/api/layouts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name.trim(), controls })
-    });
+    const res = await fetch("/api/layouts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim(), controls }) });
     const data = await res.json();
     if (!res.ok || !data.ok) { showToast(data.error || "Save failed"); return; }
-    pcPresets = data.presets || pcPresets;
-    isDirty = false;
+    pcPresets = data.presets || pcPresets; isDirty = false;
     localStorage.setItem("padbridge_preset", "pc:" + data.name);
-    rebuildPresetDropdown("pc:" + data.name);
-    showToast(`Saved "${data.name}" to PC`);
-  } catch {
-    showToast("Could not reach PC server");
-  }
+    rebuildPresetDropdown("pc:" + data.name); showToast(`Saved "${data.name}" to PC`);
+  } catch { showToast("Could not reach PC server"); }
 };
-
 delPcBtn.onclick = async () => {
   if (!currentPresetKey.startsWith("pc:")) return;
   const name = currentPresetKey.slice(3);
@@ -2256,125 +1393,59 @@ delPcBtn.onclick = async () => {
   try {
     const res = await fetch("/api/layouts?name=" + encodeURIComponent(name), { method: "DELETE" });
     const data = await res.json();
-    if (res.ok && data.ok) {
-      pcPresets = data.presets || {};
-      rebuildPresetDropdown("builtin:full");
-      loadPresetByKey("builtin:full", true);
-      showToast(`Deleted "${name}"`);
-    }
-  } catch {
-    showToast("Delete failed");
-  }
+    if (res.ok && data.ok) { pcPresets = data.presets || {}; rebuildPresetDropdown("builtin:full"); loadPresetByKey("builtin:full", true); showToast(`Deleted "${name}"`); }
+  } catch { showToast("Delete failed"); }
 };
 
 function setEditMode(on) {
-  editMode = on;
-  menuModal.classList.remove("visible");
-  addMenu.classList.remove("visible");
-  if (on) {
-    releaseAllInputs();
-    hwOverlay.classList.remove("visible");
-  } else {
-    selectedId = null;
-    hwOverlay.classList.toggle("visible", hwActive && hwHideTouch && !trackpadMode);
-  }
-  menuPill.classList.toggle("hidden", on || trackpadMode);
-  editBar.classList.toggle("visible", on);
-  updateDeleteBtnVisibility();
-  syncCanvasSize(true);
+  editMode = on; menuModal.classList.remove("visible"); addMenu.classList.remove("visible");
+  if (on) { releaseAllInputs(); hwOverlay.classList.remove("visible"); }
+  else { selectedId = null; hwOverlay.classList.toggle("visible", hwActive && hwHideTouch && !trackpadMode); }
+  menuPill.classList.toggle("hidden", on || trackpadMode); editBar.classList.toggle("visible", on);
+  updateDeleteBtnVisibility(); syncCanvasSize(true);
 }
-
-document.getElementById("editBtn").onclick = () => setEditMode(true);
-document.getElementById("doneEditBtn").onclick = () => {
-  if (isDirty) {
-    localStorage.setItem("padbridge_custom", JSON.stringify(controls));
-    currentPresetKey = "local:custom";
-    localStorage.setItem("padbridge_preset", "local:custom");
-    presetSel.value = "local:custom";
-  }
+$("editBtn").onclick = () => setEditMode(true);
+$("doneEditBtn").onclick = () => {
+  if (isDirty) { localStorage.setItem("padbridge_custom", JSON.stringify(controls)); currentPresetKey = "local:custom"; localStorage.setItem("padbridge_preset", "local:custom"); presetSel.value = "local:custom"; }
   setEditMode(false);
 };
+canvas.addEventListener("pointerdown", () => { addMenu.classList.remove("visible"); if (editMode && selectedId !== null) { selectedId = null; renderControls(); } });
 
-canvas.addEventListener("pointerdown", () => {
-  addMenu.classList.remove("visible");
-  if (editMode && selectedId !== null) {
-    selectedId = null;
-    renderControls();
-  }
-});
-
-// Play Mode Essentials Menu
 menuPill.onclick = () => menuModal.classList.add("visible");
-document.getElementById("closeMenuBtn").onclick = () => menuModal.classList.remove("visible");
+$("closeMenuBtn").onclick = () => menuModal.classList.remove("visible");
 menuModal.onclick = e => { if (e.target === menuModal) menuModal.classList.remove("visible"); };
-
 nameInput.onchange = () => {
-  playerName = nameInput.value.trim().slice(0, 20);
-  localStorage.setItem("padbridge_name", playerName);
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ t: "rename", name: playerName || defaultDeviceName() }));
-  }
+  playerName = nameInput.value.trim().slice(0, 20); localStorage.setItem("padbridge_name", playerName);
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "rename", name: playerName || defaultDeviceName() }));
 };
-
-themeSel.onchange = () => {
-  themeName = themeSel.value;
-  document.body.dataset.theme = themeName;
-  localStorage.setItem("padbridge_theme", themeName);
-};
-
-glyphSel.onchange = () => {
-  glyphStyle = glyphSel.value;
-  localStorage.setItem("padbridge_glyphs", glyphStyle);
-  syncSwapUI();
-  renderControls();
-};
+themeSel.onchange = () => { themeName = themeSel.value; document.body.dataset.theme = themeName; localStorage.setItem("padbridge_theme", themeName); };
+glyphSel.onchange = () => { glyphStyle = glyphSel.value; localStorage.setItem("padbridge_glyphs", glyphStyle); syncSwapUI(); renderControls(); };
 presetSel.onchange = () => loadPresetByKey(presetSel.value, true);
-
 slotSel.onchange = () => {
   releaseAllInputs();
   if (ws && ws.readyState === 1) {
-    const reqSlot = slotSel.value === "auto" ? null : parseInt(slotSel.value, 10);
-    ws.send(JSON.stringify({
-      t: "hello",
-      cid: clientId,
-      slot: reqSlot,
-      name: playerName.trim() || defaultDeviceName()
-    }));
+    ws.send(JSON.stringify({ t: "hello", cid: clientId, slot: slotSel.value === "auto" ? null : parseInt(slotSel.value, 10), name: playerName.trim() || defaultDeviceName() }));
   }
 };
 
-// Share QR Modal
 let shareUrl = "";
-document.getElementById("qrBtn").onclick = () => {
+$("qrBtn").onclick = () => {
   menuModal.classList.remove("visible");
-  if (currentPresetKey.startsWith("pc:") && !isDirty && !editMode) {
-    const name = currentPresetKey.slice(3);
-    shareUrl = `${location.origin}${location.pathname}#p=${encodeURIComponent(name)}&g=${glyphStyle}`;
-  } else {
-    const encoded = encodeLayout(controls);
-    shareUrl = `${location.origin}${location.pathname}#l=${encoded}&g=${glyphStyle}`;
-  }
-  document.getElementById("qrImg").src = `/qr?data=${encodeURIComponent(shareUrl)}`;
-  document.getElementById("qrModal").classList.add("visible");
+  shareUrl = (currentPresetKey.startsWith("pc:") && !isDirty && !editMode)
+    ? `${location.origin}${location.pathname}#p=${encodeURIComponent(currentPresetKey.slice(3))}&g=${glyphStyle}`
+    : `${location.origin}${location.pathname}#l=${encodeLayout(controls)}&g=${glyphStyle}`;
+  $("qrImg").src = `/qr?data=${encodeURIComponent(shareUrl)}`;
+  $("qrModal").classList.add("visible");
 };
-document.getElementById("closeQrBtn").onclick = () => document.getElementById("qrModal").classList.remove("visible");
-document.getElementById("qrModal").onclick = e => { if (e.target.id === "qrModal") e.target.classList.remove("visible"); };
-document.getElementById("copyLinkBtn").onclick = async () => {
-  try { await navigator.clipboard.writeText(shareUrl); showToast("Link copied"); } catch {}
-};
+$("closeQrBtn").onclick = () => $("qrModal").classList.remove("visible");
+$("qrModal").onclick = e => { if (e.target.id === "qrModal") e.target.classList.remove("visible"); };
+$("copyLinkBtn").onclick = async () => { try { await navigator.clipboard.writeText(shareUrl); showToast("Link copied"); } catch {} };
 
-// Cleanly release inputs & disconnect when backgrounding/closing Safari
 window.addEventListener("blur", releaseAllInputs);
 window.addEventListener("pagehide", () => { releaseAllInputs(); closeSocketCleanly(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    releaseAllInputs();
-    closeSocketCleanly();
-  } else {
-    syncWakeLock();
-    if (!manualDisconnect) connect();
-    scheduleRelayout();
-  }
+  if (document.hidden) { releaseAllInputs(); closeSocketCleanly(); }
+  else { syncWakeLock(); if (!manualDisconnect) connect(); scheduleRelayout(); }
 });
 
 syncCanvasSize(true);

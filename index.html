@@ -217,6 +217,15 @@
     cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.45);
   }
   #menuPill.hidden { display: none; }
+  #gyroRecenterBtn {
+    position: fixed; top: max(8px, calc(env(safe-area-inset-top, 0px) + 6px)); left: calc(50% + 76px);
+    z-index: 32; display: none; align-items: center; justify-content: center; min-height: 36px; padding: 6px 11px;
+    border-radius: 999px; background: rgba(20,26,35,.92); border: 1.5px solid #3fb950; color: #7ee787;
+    font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.45);
+  }
+  #gyroRecenterBtn.visible { display: flex; }
+  .gyro-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid #262c36; display: flex; flex-direction: column; gap: 8px; }
+  .gyro-note { font-size: 11px; color: #8b949e; line-height: 1.35; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: #f85149; flex-shrink: 0; }
   .dot.ok { background: var(--slot-color); }
 
@@ -277,7 +286,7 @@
   .field select, .field input { width: 100%; padding: 8px 10px; }
   .action-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 12px; }
   .action-row button { padding: 9px 4px; font-size: 11px; }
-  #reconnectBtn { width: 100%; margin-top: 10px; display: none; }
+  #reconnectBtn, #disconnectBtn { width: 100%; margin-top: 10px; display: none; }
   #nintSwapRow { margin-top: 10px; display: none; }
   #nintSwapBtn { width: 100%; font-size: 12px; }
 
@@ -430,6 +439,7 @@
   <span id="pillText">Connecting</span>
   <span style="opacity:.75">☰</span>
 </button>
+<button id="gyroRecenterBtn" title="Recenter Gyro">◎</button>
 
 <div id="menuModal">
   <div id="menuCard">
@@ -487,9 +497,32 @@
         <select id="presetSel"></select>
       </div>
     </div>
+    <div class="gyro-box">
+      <div class="menu-grid">
+        <div class="field">
+          <label>Gyro-to-Stick</label>
+          <select id="gyroModeSel">
+            <option value="off">Off</option>
+            <option value="steer">Left Stick (Tilt Steer)</option>
+            <option value="aim">Right Stick (Gyro Aim)</option>
+            <option value="aim_lt">Right Stick (Hold ZL/LT)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Gyro Sensitivity (<span id="gyroSensVal">1.4×</span>)</label>
+          <input id="gyroSens" type="range" min="0.4" max="3.0" step="0.1" value="1.4" style="accent-color:#3fb950;padding:0;margin-top:6px" />
+        </div>
+      </div>
+      <div style="display:flex;gap:7px">
+        <button id="gyroEnableBtn" class="primary" style="flex:1">Enable Motion Sensors</button>
+        <button id="gyroZeroBtn" style="flex:0 0 auto;display:none">Recenter</button>
+      </div>
+      <div id="gyroNote" class="gyro-note"></div>
+    </div>
     <div id="nintSwapRow">
       <button id="nintSwapBtn">Steam A↔B / X↔Y Swap: OFF</button>
     </div>
+    <button id="disconnectBtn" class="danger">Disconnect Controller</button>
     <button id="reconnectBtn" class="success">Reconnect to PC</button>
     <div class="action-row">
       <button id="editBtn" class="warn">Edit</button>
@@ -869,6 +902,11 @@ let labelUndoArmed = true;
 
 const activePointers = new Map(), latchedIds = new Set();
 const axes = { lx: 0, ly: 0, rx: 0, ry: 0 };
+const gyroAxes = { lx: 0, ly: 0, rx: 0, ry: 0 };
+let gyroMode = localStorage.getItem("padbridge_gyro_mode") || "off";
+let gyroSens = parseFloat(localStorage.getItem("padbridge_gyro_sens") || "1.4");
+let gyroPermGranted = false, gyroListening = false;
+let gyroBaseTilt = null, gyroLastTilt = 0, gyroAimX = 0, gyroAimY = 0;
 let lastSentMs = 0, sendTimer = null, toastTimer = null;
 
 const $ = id => document.getElementById(id);
@@ -878,7 +916,8 @@ const trackpadOverlay = $("trackpadOverlay"), tpSurface = $("tpSurface"), tpSens
 const menuPill = $("menuPill"), pillDot = $("pillDot"), pillText = $("pillText");
 const menuModal = $("menuModal"), drawerDot = $("drawerDot"), drawerStatus = $("drawerStatus");
 const slotSel = $("slotSel"), nameInput = $("nameInput"), glyphSel = $("glyphSel"), themeSel = $("themeSel"), presetSel = $("presetSel");
-const nintSwapRow = $("nintSwapRow"), nintSwapBtn = $("nintSwapBtn"), reconnectBtn = $("reconnectBtn"), wakeBtn = $("wakeBtn");
+const nintSwapRow = $("nintSwapRow"), nintSwapBtn = $("nintSwapBtn"), disconnectBtn = $("disconnectBtn"), reconnectBtn = $("reconnectBtn"), wakeBtn = $("wakeBtn");
+const gyroModeSel = $("gyroModeSel"), gyroSensEl = $("gyroSens"), gyroSensVal = $("gyroSensVal"), gyroEnableBtn = $("gyroEnableBtn"), gyroZeroBtn = $("gyroZeroBtn"), gyroNote = $("gyroNote"), gyroRecenterBtn = $("gyroRecenterBtn");
 const editBar = $("editBar"), addMenuBtn = $("addMenuBtn"), addMenu = $("addMenu");
 const undoBtn = $("undoBtn"), saveMenuBtn = $("saveMenuBtn"), saveMenu = $("saveMenu");
 const renamePresetBtn = $("renamePresetBtn"), delPresetBtn = $("delPresetBtn");
@@ -934,18 +973,22 @@ function closePopovers() {
 function setSlotColor(slotIdx) {
   document.documentElement.style.setProperty("--slot-color", SLOT_COLORS[(slotIdx || 0) % SLOT_COLORS.length]);
 }
+function syncConnButtons() {
+  reconnectBtn.style.display = manualDisconnect ? "block" : "none";
+  disconnectBtn.style.display = manualDisconnect ? "none" : "block";
+}
 function refreshStatusText() {
   if (manualDisconnect || assignedSlotNum === null) return;
   const pingPart = lastRtt !== null ? ` · ${lastRtt}ms` : "";
   pillDot.classList.add("ok"); drawerDot.classList.add("ok");
   pillText.textContent = `P${assignedSlotNum}` + (hwActive ? " 🎮" : "");
   drawerStatus.textContent = `Player ${assignedSlotNum} · Connected${pingPart}`;
-  reconnectBtn.style.display = "none";
+  syncConnButtons();
 }
 function setStatus(connected, shortTxt, fullTxt) {
   pillDot.classList.toggle("ok", connected); drawerDot.classList.toggle("ok", connected);
   pillText.textContent = shortTxt; drawerStatus.textContent = fullTxt || shortTxt;
-  reconnectBtn.style.display = manualDisconnect ? "block" : "none";
+  syncConnButtons();
 }
 function syncSwapUI() {
   nintSwapRow.style.display = glyphStyle === "nintendo" ? "block" : "none";
@@ -986,7 +1029,7 @@ async function syncWakeLock() {
   wakeBtn.textContent = `Awake: ${wakeEnabled ? "ON" : "OFF"}`;
   wakeBtn.classList.toggle("toggle-on", wakeEnabled);
   if (!("wakeLock" in navigator)) return;
-  if (!wakeEnabled) {
+  if (!wakeEnabled || manualDisconnect) {
     if (wakeLock) { try { await wakeLock.release(); } catch {} wakeLock = null; }
     return;
   }
@@ -995,7 +1038,7 @@ async function syncWakeLock() {
   }
 }
 wakeBtn.onclick = () => { wakeEnabled = !wakeEnabled; localStorage.setItem("padbridge_wake", wakeEnabled ? "1" : "0"); syncWakeLock(); };
-window.addEventListener("pointerdown", () => { if (wakeEnabled && !wakeLock) syncWakeLock(); }, { passive: true });
+window.addEventListener("pointerdown", () => { if (wakeEnabled && !manualDisconnect && !wakeLock) syncWakeLock(); }, { passive: true });
 syncWakeLock();
 
 function populateSlots(n) {
@@ -1124,13 +1167,24 @@ function updateButtonVisuals() {
   canvas.querySelectorAll(".ctrl.kind-btn").forEach(el => el.classList.toggle("active", heldIds.has(el.dataset.id)));
 }
 
+function clampAxis(v) { return Math.max(-1, Math.min(1, v)); }
 function sendStateNow() {
   if (sendTimer) { clearTimeout(sendTimer); sendTimer = null; }
   if (!ws || ws.readyState !== 1) return;
   lastSentMs = performance.now();
+  const held = getHeldButtons();
+  const useGyro = gyroPermGranted && gyroMode !== "off" && !editMode && !trackpadMode && !hwActive;
+  const aimAllowed = useGyro && (gyroMode === "aim" || (gyroMode === "aim_lt" && held.includes("lt")));
+  const gx = (useGyro && gyroMode === "steer") ? gyroAxes.lx : 0;
+  const grx = aimAllowed ? gyroAxes.rx : 0;
+  const gry = aimAllowed ? gyroAxes.ry : 0;
+  const lx = clampAxis(axes.lx + gx);
+  const ly = clampAxis(axes.ly);
+  const rx = clampAxis(axes.rx + grx);
+  const ry = clampAxis(axes.ry + gry);
   ws.send(JSON.stringify({
-    t: "s", src: "touch", b: getHeldButtons(),
-    a: [Math.round(axes.lx*1000)/1000, Math.round(axes.ly*1000)/1000, Math.round(axes.rx*1000)/1000, Math.round(axes.ry*1000)/1000, 0, 0]
+    t: "s", src: "touch", b: held,
+    a: [Math.round(lx*1000)/1000, Math.round(ly*1000)/1000, Math.round(rx*1000)/1000, Math.round(ry*1000)/1000, 0, 0]
   }));
 }
 function scheduleSend(immediate = false) {
@@ -1202,7 +1256,7 @@ function connect() {
       applyRoomLayout(m);
     } else if (m.t === "kicked") {
       manualDisconnect = true; assignedSlotNum = null; lastRtt = null; releaseAllInputs();
-      setStatus(false, "Disconnected", m.msg || "Disconnected by host"); showToast(m.msg || "Disconnected by host");
+      setStatus(false, "Disconnected", m.msg || "Disconnected by host"); syncWakeLock(); showToast(m.msg || "Disconnected by host");
     } else if (m.t === "err") {
       assignedSlotNum = null; setStatus(false, "Full", m.msg);
     }
@@ -1217,7 +1271,25 @@ function connect() {
     if (!document.hidden) reconnectTimer = setTimeout(connect, 1000);
   };
 }
-reconnectBtn.onclick = () => { manualDisconnect = false; setStatus(false, "Connecting", "Connecting…"); connect(); menuModal.classList.remove("visible"); };
+disconnectBtn.onclick = () => {
+  manualDisconnect = true;
+  assignedSlotNum = null;
+  lastRtt = null;
+  releaseAllInputs();
+  closeSocketCleanly();
+  setStatus(false, "Disconnected", "Disconnected");
+  syncWakeLock();
+  menuModal.classList.remove("visible");
+  showToast("Controller disconnected");
+};
+reconnectBtn.onclick = () => {
+  manualDisconnect = false;
+  setStatus(false, "Connecting", "Connecting…");
+  syncWakeLock();
+  connect();
+  menuModal.classList.remove("visible");
+};
+syncConnButtons();
 
 // Physical Controller Passthrough
 function getActiveHardwareGamepad() {
@@ -1853,6 +1925,143 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { releaseAllInputs(); closeSocketCleanly(); }
   else { syncWakeLock(); if (!manualDisconnect) connect(); scheduleRelayout(); }
 });
+
+
+// Gyro-to-Stick (requires HTTPS secure context on iOS Safari)
+gyroModeSel.value = gyroMode;
+gyroSensEl.value = gyroSens;
+gyroSensVal.textContent = gyroSens.toFixed(1) + "×";
+
+function syncGyroUI() {
+  const isSecure = window.isSecureContext;
+  const active = gyroPermGranted && gyroMode !== "off";
+  gyroRecenterBtn.classList.toggle("visible", active && gyroMode === "steer" && !editMode && !trackpadMode);
+  gyroZeroBtn.style.display = active ? "inline-block" : "none";
+  if (!isSecure) {
+    gyroEnableBtn.textContent = "HTTPS Required for Gyro";
+    gyroEnableBtn.disabled = true;
+    gyroNote.textContent = "Open via start-gyro.bat (Cloudflare HTTPS QR) to unlock iPhone motion sensors.";
+  } else if (!gyroPermGranted) {
+    gyroEnableBtn.textContent = "Enable Motion Sensors";
+    gyroEnableBtn.disabled = false;
+    gyroNote.textContent = "Tap once to grant iOS motion permission.";
+  } else {
+    gyroEnableBtn.textContent = "Motion Active ✓";
+    gyroEnableBtn.classList.add("toggle-on");
+    gyroEnableBtn.disabled = false;
+    gyroNote.textContent = gyroMode === "off" ? "Pick a Gyro-to-Stick mode above." : (gyroMode === "steer" ? "Tilt phone like a steering wheel. Tap ◎ to recenter." : "Rotate phone to aim Right Stick.");
+  }
+}
+
+function getScreenAngle() {
+  if (screen.orientation && typeof screen.orientation.angle === "number") return screen.orientation.angle;
+  if (typeof window.orientation === "number") return window.orientation;
+  return 90;
+}
+
+function onDeviceOrientation(ev) {
+  if (!gyroPermGranted || gyroMode !== "steer" || editMode || trackpadMode || hwActive) return;
+  if (ev.beta === null || ev.gamma === null) return;
+  const ang = ((getScreenAngle() % 360) + 360) % 360;
+  // In landscape (90 or 270), steering wheel roll is ev.beta
+  let raw = (ang === 90) ? ev.beta : (ang === 270 ? -ev.beta : ev.gamma);
+  gyroLastTilt = raw;
+  if (gyroBaseTilt === null) gyroBaseTilt = raw;
+  const delta = raw - gyroBaseTilt;
+  const dz = 3.0;
+  let val = 0;
+  if (Math.abs(delta) > dz) {
+    const sign = delta > 0 ? 1 : -1;
+    val = sign * Math.min(1, ((Math.abs(delta) - dz) / (36 / gyroSens)));
+  }
+  if (Math.abs(val - gyroAxes.lx) > 0.008) {
+    gyroAxes.lx = val;
+    scheduleSend(false);
+  }
+}
+
+function onDeviceMotion(ev) {
+  if (!gyroPermGranted || (gyroMode !== "aim" && gyroMode !== "aim_lt") || editMode || trackpadMode || hwActive) return;
+  const rr = ev.rotationRate;
+  if (!rr) return;
+  const ang = ((getScreenAngle() % 360) + 360) % 360;
+  // Map phone yaw/pitch rates to right stick X/Y in landscape
+  const a = rr.alpha || 0, b = rr.beta || 0;
+  let vx = (ang === 270 ? -b : b);
+  let vy = (ang === 270 ? -a : a);
+  const scale = 0.0085 * gyroSens;
+  const tx = clampAxis(vx * scale);
+  const ty = clampAxis(vy * scale);
+  // Smooth low-pass filter to reduce hand jitter
+  gyroAimX = gyroAimX * 0.45 + tx * 0.55;
+  gyroAimY = gyroAimY * 0.45 + ty * 0.55;
+  const nx = Math.abs(gyroAimX) < 0.03 ? 0 : gyroAimX;
+  const ny = Math.abs(gyroAimY) < 0.03 ? 0 : gyroAimY;
+  if (Math.abs(nx - gyroAxes.rx) > 0.008 || Math.abs(ny - gyroAxes.ry) > 0.008) {
+    gyroAxes.rx = nx;
+    gyroAxes.ry = ny;
+    scheduleSend(false);
+  }
+}
+
+function startGyroListeners() {
+  if (gyroListening) return;
+  gyroListening = true;
+  window.addEventListener("deviceorientation", onDeviceOrientation, true);
+  window.addEventListener("devicemotion", onDeviceMotion, true);
+}
+
+function recenterGyro() {
+  gyroBaseTilt = gyroLastTilt;
+  gyroAxes.lx = 0; gyroAxes.rx = 0; gyroAxes.ry = 0;
+  gyroAimX = 0; gyroAimY = 0;
+  scheduleSend(true);
+  showToast("Gyro recentered");
+}
+
+async function requestGyroPermission() {
+  if (!window.isSecureContext) { showToast("HTTPS required (use start-gyro.bat)"); return; }
+  try {
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+      const r1 = await DeviceOrientationEvent.requestPermission();
+      if (r1 !== "granted") { showToast("Motion permission denied"); return; }
+    }
+    if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+      const r2 = await DeviceMotionEvent.requestPermission();
+      if (r2 !== "granted") { showToast("Motion permission denied"); return; }
+    }
+    gyroPermGranted = true;
+    gyroBaseTilt = null;
+    startGyroListeners();
+    if (gyroMode === "off") {
+      gyroMode = "steer";
+      gyroModeSel.value = gyroMode;
+      localStorage.setItem("padbridge_gyro_mode", gyroMode);
+    }
+    syncGyroUI();
+    showToast("Motion sensors enabled");
+  } catch (err) {
+    showToast("Could not enable motion sensors");
+  }
+}
+
+gyroEnableBtn.onclick = requestGyroPermission;
+gyroZeroBtn.onclick = recenterGyro;
+gyroRecenterBtn.onclick = recenterGyro;
+gyroModeSel.onchange = () => {
+  gyroMode = gyroModeSel.value;
+  localStorage.setItem("padbridge_gyro_mode", gyroMode);
+  gyroAxes.lx = gyroAxes.ly = gyroAxes.rx = gyroAxes.ry = 0;
+  gyroBaseTilt = null;
+  syncGyroUI();
+  scheduleSend(true);
+};
+gyroSensEl.oninput = () => {
+  gyroSens = parseFloat(gyroSensEl.value);
+  localStorage.setItem("padbridge_gyro_sens", String(gyroSens));
+  gyroSensVal.textContent = gyroSens.toFixed(1) + "×";
+};
+syncGyroUI();
 
 syncCanvasSize(true);
 connect();

@@ -892,7 +892,10 @@ def make_app(manager: SlotManager, pair_url: str):
         await notify_host_status()
 
     async def index(_request):
-        return web.FileResponse(BASE_DIR / "index.html")
+        return web.FileResponse(
+            BASE_DIR / "index.html",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
 
     async def logo_svg(_request):
         return web.Response(text=LOGO_SVG, content_type="image/svg+xml")
@@ -1240,12 +1243,18 @@ def main():
     parser = argparse.ArgumentParser(description="PadBridge multi-controller server")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--ip", type=str, default="", help="Override LAN IP shown in QR")
+    parser.add_argument("--url", type=str, default="", help="Override full public/HTTPS URL shown in QR (e.g. Cloudflare Tunnel)")
     parser.add_argument("--max-players", type=int, default=8, help="Max simultaneous controllers (default: 8)")
     parser.add_argument("--preallocate", type=int, default=0, help="Pre-plug N virtual DS4 pads on startup")
     args = parser.parse_args()
 
     lan_ip = args.ip or get_lan_ip()
-    pair_url = f"http://{lan_ip}:{args.port}/"
+    if args.url:
+        pair_url = args.url.strip()
+        if not pair_url.endswith("/"):
+            pair_url += "/"
+    else:
+        pair_url = f"http://{lan_ip}:{args.port}/"
     manager = SlotManager(max_players=args.max_players, preallocate=args.preallocate)
 
     print("\n=== PadBridge Running ===")

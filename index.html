@@ -200,10 +200,28 @@
     background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif;
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
   }
+  #stage {
+    position: fixed; inset: 0; overflow: hidden;
+  }
+  body.sideways #stage {
+    width: 100dvh; height: 100vw; top: 50%; left: 50%; right: auto; bottom: auto;
+    transform: translate(-50%, -50%) rotate(90deg); transform-origin: center center;
+  }
+  body.sideways.sideways-ccw #stage {
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
   #canvas {
-    position: fixed; top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
+    position: absolute; top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
     bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px); overflow: hidden;
     background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px); background-size: 24px 24px;
+  }
+  body.sideways #canvas {
+    top: 0; bottom: 0;
+    left: env(safe-area-inset-top, 0px); right: env(safe-area-inset-bottom, 0px);
+  }
+  body.sideways.sideways-ccw #canvas {
+    top: 0; bottom: 0;
+    left: env(safe-area-inset-bottom, 0px); right: env(safe-area-inset-top, 0px);
   }
   #canvas.edit-grid {
     background-image: linear-gradient(to right, rgba(88,166,255,.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(88,166,255,.14) 1px, transparent 1px);
@@ -338,7 +356,9 @@
     border: 2px solid var(--accent, #58a6ff); color: var(--ctrl-text);
     box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.4);
     transition: transform 0.04s ease, background 0.04s ease; text-align: center;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
   }
+  .ctrl span { pointer-events: none; user-select: none; -webkit-user-select: none; }
   .ctrl.shape-circle { border-radius: 50%; }
   .ctrl.shape-pill { border-radius: 999px; }
   .ctrl.shape-rect { border-radius: 14px; }
@@ -394,7 +414,7 @@
 </style>
 </head>
 <body>
-
+<div id="stage">
 <div id="canvas"></div>
 <div id="toast"></div>
 
@@ -496,8 +516,16 @@
         <label>Layout Preset</label>
         <select id="presetSel"></select>
       </div>
+      <div class="field span2">
+        <label>Sideways Lock (Use with iPhone Portrait Lock)</label>
+        <select id="sidewaysSel">
+          <option value="off">Off (Auto-Rotate)</option>
+          <option value="cw">On · Right-Handed (90°)</option>
+          <option value="ccw">On · Flipped (-90°)</option>
+        </select>
+      </div>
     </div>
-    <div class="gyro-box">
+    <div id="gyroBox" class="gyro-box">
       <div class="menu-grid">
         <div class="field">
           <label>Gyro-to-Stick</label>
@@ -610,6 +638,7 @@
       <button id="closeQrBtn" style="flex:1">Close</button>
     </div>
   </div>
+</div>
 </div>
 
 <script>
@@ -885,6 +914,7 @@ let currentPresetKey = localStorage.getItem("padbridge_preset") || "builtin:full
 if (currentPresetKey === "local:custom") currentPresetKey = "local:Local Draft";
 let glyphStyle = localStorage.getItem("padbridge_glyphs") || "nintendo";
 let themeName = localStorage.getItem("padbridge_theme") || "midnight";
+let sidewaysMode = localStorage.getItem("padbridge_sideways") || "off";
 let playerName = localStorage.getItem("padbridge_name") || "";
 let swapNintendoPC = localStorage.getItem("padbridge_swap_nint") === "1";
 let loadedFromHash = false, isDirty = false, editMode = false, trackpadMode = false;
@@ -916,9 +946,9 @@ const hwOverlay = $("hwOverlay"), hwNameEl = $("hwName"), hwLiveEl = $("hwLive")
 const trackpadOverlay = $("trackpadOverlay"), tpSurface = $("tpSurface"), tpSens = $("tpSens"), tpSensVal = $("tpSensVal");
 const menuPill = $("menuPill"), pillDot = $("pillDot"), pillText = $("pillText");
 const menuModal = $("menuModal"), drawerDot = $("drawerDot"), drawerStatus = $("drawerStatus");
-const slotSel = $("slotSel"), nameInput = $("nameInput"), glyphSel = $("glyphSel"), themeSel = $("themeSel"), presetSel = $("presetSel");
+const slotSel = $("slotSel"), nameInput = $("nameInput"), glyphSel = $("glyphSel"), themeSel = $("themeSel"), presetSel = $("presetSel"), sidewaysSel = $("sidewaysSel");
 const nintSwapRow = $("nintSwapRow"), nintSwapBtn = $("nintSwapBtn"), disconnectBtn = $("disconnectBtn"), reconnectBtn = $("reconnectBtn"), wakeBtn = $("wakeBtn");
-const gyroModeSel = $("gyroModeSel"), gyroSensEl = $("gyroSens"), gyroSensVal = $("gyroSensVal"), gyroEnableBtn = $("gyroEnableBtn"), gyroZeroBtn = $("gyroZeroBtn"), gyroNote = $("gyroNote"), gyroRecenterBtn = $("gyroRecenterBtn");
+const gyroBox = $("gyroBox"), gyroModeSel = $("gyroModeSel"), gyroSensEl = $("gyroSens"), gyroSensVal = $("gyroSensVal"), gyroEnableBtn = $("gyroEnableBtn"), gyroZeroBtn = $("gyroZeroBtn"), gyroNote = $("gyroNote"), gyroRecenterBtn = $("gyroRecenterBtn");
 const editBar = $("editBar"), addMenuBtn = $("addMenuBtn"), addMenu = $("addMenu");
 const undoBtn = $("undoBtn"), saveMenuBtn = $("saveMenuBtn"), saveMenu = $("saveMenu");
 const renamePresetBtn = $("renamePresetBtn"), delPresetBtn = $("delPresetBtn");
@@ -936,6 +966,19 @@ function applyTheme(name) {
   themeSel.value = themeName;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", THEME_BG_META[themeName] || "#0b0f14");
+}
+function toLocalDelta(dx, dy) {
+  if (sidewaysMode === "cw") return [dy, -dx];
+  if (sidewaysMode === "ccw") return [-dy, dx];
+  return [dx, dy];
+}
+function applySideways(mode) {
+  sidewaysMode = (mode === "cw" || mode === "ccw") ? mode : "off";
+  document.body.classList.toggle("sideways", sidewaysMode !== "off");
+  document.body.classList.toggle("sideways-ccw", sidewaysMode === "ccw");
+  sidewaysSel.value = sidewaysMode;
+  localStorage.setItem("padbridge_sideways", sidewaysMode);
+  scheduleRelayout();
 }
 
 glyphSel.value = GLYPH_CATALOG[glyphStyle] ? glyphStyle : "nintendo";
@@ -1379,7 +1422,7 @@ tpSurface.addEventListener("pointerdown", e => {
 tpSurface.addEventListener("pointermove", e => {
   const prev = tpPointers.get(e.pointerId);
   if (!prev) return;
-  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  const [dx, dy] = toLocalDelta(e.clientX - prev.x, e.clientY - prev.y);
   prev.x = e.clientX; prev.y = e.clientY; tpTotalMove += Math.hypot(dx, dy);
   if (tpPointers.size === 1) {
     const accel = 1 + Math.min(1.2, Math.hypot(dx, dy) / 28);
@@ -1413,12 +1456,12 @@ bindTpClickBtn("tpLeftBtn", "left"); bindTpClickBtn("tpMidBtn", "middle"); bindT
 
 // Orientation & Resize Stability
 function updatePortraitHint(w, h) {
-  if (h <= w * 1.08) { portraitDismissed = false; portraitHint.classList.remove("visible"); }
+  if (sidewaysMode !== "off" || h <= w * 1.08) { portraitDismissed = false; portraitHint.classList.remove("visible"); }
   else portraitHint.classList.toggle("visible", !portraitDismissed && !editMode && !trackpadMode && !(hwActive && hwHideTouch));
 }
 $("dismissPortraitBtn").onclick = () => { portraitDismissed = true; portraitHint.classList.remove("visible"); };
 function syncCanvasSize(force = false) {
-  const r = canvas.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
+  const w = Math.round(canvas.clientWidth), h = Math.round(canvas.clientHeight);
   if (!w || !h) return;
   updatePortraitHint(w, h);
   if (force || w !== lastCanvasW || h !== lastCanvasH) { lastCanvasW = w; lastCanvasH = h; renderControls(); }
@@ -1433,7 +1476,7 @@ if (window.visualViewport) window.visualViewport.addEventListener("resize", sche
 function renderControls() {
   canvas.innerHTML = "";
   canvas.classList.toggle("edit-grid", editMode);
-  const rect = canvas.getBoundingClientRect();
+  const rect = { width: canvas.clientWidth, height: canvas.clientHeight };
   if (rect.width > 0 && rect.height > 0) { lastCanvasW = Math.round(rect.width); lastCanvasH = Math.round(rect.height); }
 
   for (const c of controls) {
@@ -1491,7 +1534,7 @@ function attachPointerHandlers(c, el, rz) {
       el.setPointerCapture(e.pointerId); selectedId = c.id;
       canvas.querySelectorAll(".ctrl.selected").forEach(n => n.classList.remove("selected"));
       el.classList.add("selected"); refreshInspector();
-      const rect = canvas.getBoundingClientRect(), box = getControlBox(c, rect.width, rect.height);
+      const rect = { width: canvas.clientWidth, height: canvas.clientHeight }, box = getControlBox(c, rect.width, rect.height);
       editDrag = {
         mode: e.target === rz ? "resize" : "move", pid: e.pointerId,
         sx: e.clientX, sy: e.clientY, ox: box.leftPct, oy: box.topPct,
@@ -1509,7 +1552,10 @@ function attachPointerHandlers(c, el, rz) {
       el.setPointerCapture(e.pointerId);
       const rect = el.getBoundingClientRect(), floating = isFloatingStick(c), base = floating ? el.querySelector(".float-base") : null;
       const p = { kind: "stick", ctrlId: c.id, axis: c.bind, sens: Number(c.sens || 1.0), el, rect, floating, base, knob: el.querySelector(".stick-knob"), originX: floating ? e.clientX : rect.left + rect.width / 2, originY: floating ? e.clientY : rect.top + rect.height / 2 };
-      if (floating && base) { base.style.left = (e.clientX - rect.left) + "px"; base.style.top = (e.clientY - rect.top) + "px"; base.classList.add("engaged"); }
+      if (floating && base) {
+        const [flx, fly] = toLocalDelta(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+        base.style.left = (el.clientWidth / 2 + flx) + "px"; base.style.top = (el.clientHeight / 2 + fly) + "px"; base.classList.add("engaged");
+      }
       activePointers.set(e.pointerId, p); updateStick(p, e.clientX, e.clientY); scheduleSend(true);
     } else if (c.kind === "dpad") {
       el.setPointerCapture(e.pointerId);
@@ -1526,8 +1572,9 @@ function attachPointerHandlers(c, el, rz) {
       }
       isDirty = true;
       const snap = v => snapToGrid ? Math.round(v / 2) * 2 : Math.round(v * 10) / 10;
-      const dxPct = ((e.clientX - editDrag.sx) / editDrag.rect.width) * 100;
-      const dyPct = ((e.clientY - editDrag.sy) / editDrag.rect.height) * 100;
+      const [ldx, ldy] = toLocalDelta(e.clientX - editDrag.sx, e.clientY - editDrag.sy);
+      const dxPct = (ldx / editDrag.rect.width) * 100;
+      const dyPct = (ldy / editDrag.rect.height) * 100;
       if (editDrag.mode === "move") {
         c.x = Math.max(0, Math.min(100 - editDrag.ow, snap(editDrag.ox + dxPct)));
         c.y = Math.max(0, Math.min(100 - editDrag.oh, snap(editDrag.oy + dyPct)));
@@ -1535,7 +1582,7 @@ function attachPointerHandlers(c, el, rz) {
         el.style.left = c.x + "%"; el.style.top = c.y + "%"; dockInspectorFor(c);
       } else if (editDrag.isRound) {
         const minSide = Math.min(editDrag.rect.width, editDrag.rect.height);
-        const nextS = Math.max(10, Math.min(100, snap(editDrag.os + (Math.max(e.clientX - editDrag.sx, e.clientY - editDrag.sy) / minSide) * 100)));
+        const nextS = Math.max(10, Math.min(100, snap(editDrag.os + (Math.max(ldx, ldy) / minSide) * 100)));
         c.s = nextS;
         const px = Math.max(34, (nextS / 100) * minSide), wPct = (px / editDrag.rect.width) * 100, hPct = (px / editDrag.rect.height) * 100;
         c.x = Math.max(0, Math.min(100 - wPct, editDrag.ox)); c.y = Math.max(0, Math.min(100 - hPct, editDrag.oy)); c.w = wPct; c.h = hPct;
@@ -1592,8 +1639,9 @@ window.addEventListener("pointerup", endRolledButton);
 window.addEventListener("pointercancel", endRolledButton);
 
 function updateStick(p, px, py) {
-  const maxR = p.floating ? Math.max(38, Math.min(Math.min(p.rect.width, p.rect.height) * 0.36, 62)) : Math.min(p.rect.width, p.rect.height) * 0.42;
-  let dx = px - p.originX, dy = py - p.originY;
+  const minDim = Math.min(p.el.clientWidth || p.rect.width, p.el.clientHeight || p.rect.height);
+  const maxR = p.floating ? Math.max(38, Math.min(minDim * 0.36, 62)) : minDim * 0.42;
+  let [dx, dy] = toLocalDelta(px - p.originX, py - p.originY);
   const dist = Math.hypot(dx, dy);
   const clampedDist = Math.min(dist, maxR);
   if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
@@ -1605,9 +1653,9 @@ function updateStick(p, px, py) {
   axes[p.axis + "y"] = Math.max(-1, Math.min(1, (-dy / (clampedDist || 1)) * scaled * boost));
 }
 function updateDpad(p, px, py) {
-  const dx = px - (p.rect.left + p.rect.width / 2), dy = py - (p.rect.top + p.rect.height / 2);
+  const [dx, dy] = toLocalDelta(px - (p.rect.left + p.rect.width / 2), py - (p.rect.top + p.rect.height / 2));
   let next = [];
-  if (Math.hypot(dx, dy) > Math.min(p.rect.width, p.rect.height) * 0.14) {
+  if (Math.hypot(dx, dy) > Math.min(p.el.clientWidth || p.rect.width, p.el.clientHeight || p.rect.height) * 0.14) {
     const deg = Math.atan2(dy, dx) * (180 / Math.PI);
     if (deg >= -157.5 && deg <= -22.5) next.push("up");
     if (deg >= 22.5 && deg <= 157.5) next.push("down");
@@ -1621,7 +1669,7 @@ function updateDpad(p, px, py) {
 }
 
 function dockInspectorFor(c) {
-  const rect = canvas.getBoundingClientRect(), box = getControlBox(c, rect.width, rect.height);
+  const rect = { width: canvas.clientWidth, height: canvas.clientHeight }, box = getControlBox(c, rect.width, rect.height);
   const cx = box.leftPct + box.wPct / 2;
   inspector.classList.toggle("dock-right", cx < 50);
   inspector.classList.toggle("dock-left", cx >= 50);
@@ -1629,7 +1677,7 @@ function dockInspectorFor(c) {
 function refreshInspector() {
   const c = controls.find(x => x.id === selectedId);
   if (!editMode || !c) { inspector.classList.remove("visible"); return; }
-  const rect = canvas.getBoundingClientRect(), box = getControlBox(c, rect.width, rect.height);
+  const rect = { width: canvas.clientWidth, height: canvas.clientHeight }, box = getControlBox(c, rect.width, rect.height);
   dockInspectorFor(c); inspector.classList.add("visible");
   inspTitle.textContent = c.kind === "btn" ? "Edit Button" : c.kind === "stick" ? "Edit Stick" : "Edit D-Pad";
   if (document.activeElement !== inspLabel) inspLabel.value = c.label || "";
@@ -1890,6 +1938,9 @@ $("doneEditBtn").onclick = () => {
   setEditMode(false);
 };
 canvas.addEventListener("pointerdown", () => { closePopovers(); if (editMode && selectedId !== null) { selectedId = null; renderControls(); } });
+canvas.addEventListener("touchstart", e => { e.preventDefault(); }, { passive: false });
+canvas.addEventListener("contextmenu", e => { e.preventDefault(); });
+document.addEventListener("gesturestart", e => { e.preventDefault(); });
 
 menuPill.onclick = () => menuModal.classList.add("visible");
 $("closeMenuBtn").onclick = () => menuModal.classList.remove("visible");
@@ -1899,6 +1950,7 @@ nameInput.onchange = () => {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "rename", name: playerName || defaultDeviceName() }));
 };
 themeSel.onchange = () => { applyTheme(themeSel.value); localStorage.setItem("padbridge_theme", themeName); };
+sidewaysSel.onchange = () => applySideways(sidewaysSel.value);
 glyphSel.onchange = () => { glyphStyle = glyphSel.value; localStorage.setItem("padbridge_glyphs", glyphStyle); syncSwapUI(); renderControls(); };
 presetSel.onchange = () => loadPresetByKey(presetSel.value, true);
 slotSel.onchange = () => {
@@ -1936,13 +1988,12 @@ gyroSensVal.textContent = gyroSens.toFixed(1) + "×";
 
 function syncGyroUI() {
   const isSecure = window.isSecureContext;
-  const active = gyroPermGranted && gyroMode !== "off";
+  gyroBox.style.display = isSecure ? "flex" : "none";
+  const active = isSecure && gyroPermGranted && gyroMode !== "off";
   gyroRecenterBtn.classList.toggle("visible", active && gyroMode === "steer" && !editMode && !trackpadMode);
   gyroZeroBtn.style.display = active ? "inline-block" : "none";
   if (!isSecure) {
-    gyroEnableBtn.textContent = "HTTPS Required for Gyro";
-    gyroEnableBtn.disabled = true;
-    gyroNote.textContent = "Open via start-gyro.bat (Cloudflare HTTPS QR) to unlock iPhone motion sensors.";
+    return;
   } else if (!gyroPermGranted) {
     gyroEnableBtn.textContent = "Enable Motion Sensors";
     gyroEnableBtn.disabled = false;
@@ -1956,6 +2007,8 @@ function syncGyroUI() {
 }
 
 function getScreenAngle() {
+  if (sidewaysMode === "cw") return 90;
+  if (sidewaysMode === "ccw") return 270;
   if (screen.orientation && typeof screen.orientation.angle === "number") return screen.orientation.angle;
   if (typeof window.orientation === "number") return window.orientation;
   return 90;
@@ -2084,6 +2137,7 @@ gyroSensEl.oninput = () => {
 };
 syncGyroUI();
 
+applySideways(sidewaysMode);
 syncCanvasSize(true);
 connect();
 </script>

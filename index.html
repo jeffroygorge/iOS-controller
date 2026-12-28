@@ -506,6 +506,7 @@
             <option value="steer">Left Stick (Tilt Steer)</option>
             <option value="aim">Right Stick (Gyro Aim)</option>
             <option value="aim_lt">Right Stick (Hold ZL/LT)</option>
+            <option value="dsu">6-Axis Motion (Dolphin / Cemu DSU)</option>
           </select>
         </div>
         <div class="field">
@@ -1594,13 +1595,14 @@ function updateStick(p, px, py) {
   const maxR = p.floating ? Math.max(38, Math.min(Math.min(p.rect.width, p.rect.height) * 0.36, 62)) : Math.min(p.rect.width, p.rect.height) * 0.42;
   let dx = px - p.originX, dy = py - p.originY;
   const dist = Math.hypot(dx, dy);
+  const clampedDist = Math.min(dist, maxR);
   if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
   p.knob.style.transform = `translate(${dx}px, ${dy}px)`;
   const rawMag = Math.min(1, dist / maxR), deadzone = 0.08;
   if (rawMag < deadzone) { axes[p.axis + "x"] = 0; axes[p.axis + "y"] = 0; return; }
   const scaled = (rawMag - deadzone) / (1 - deadzone), boost = 1.12 * (p.sens || 1.0);
-  axes[p.axis + "x"] = Math.max(-1, Math.min(1, (dx / (dist || 1)) * scaled * boost));
-  axes[p.axis + "y"] = Math.max(-1, Math.min(1, (-dy / (dist || 1)) * scaled * boost));
+  axes[p.axis + "x"] = Math.max(-1, Math.min(1, (dx / (clampedDist || 1)) * scaled * boost));
+  axes[p.axis + "y"] = Math.max(-1, Math.min(1, (-dy / (clampedDist || 1)) * scaled * boost));
 }
 function updateDpad(p, px, py) {
   const dx = px - (p.rect.left + p.rect.width / 2), dy = py - (p.rect.top + p.rect.height / 2);
@@ -1949,7 +1951,7 @@ function syncGyroUI() {
     gyroEnableBtn.textContent = "Motion Active ✓";
     gyroEnableBtn.classList.add("toggle-on");
     gyroEnableBtn.disabled = false;
-    gyroNote.textContent = gyroMode === "off" ? "Pick a Gyro-to-Stick mode above." : (gyroMode === "steer" ? "Tilt phone like a steering wheel. Tap ◎ to recenter." : "Rotate phone to aim Right Stick.");
+    gyroNote.textContent = gyroMode === "off" ? "Pick a motion mode above." : (gyroMode === "dsu" ? "Streaming 6-axis motion to Dolphin / Cemu (DSU 127.0.0.1:26760)." : (gyroMode === "steer" ? "Tilt phone like a steering wheel. Tap ◎ to recenter." : "Rotate phone to aim Right Stick."));
   }
 }
 
@@ -1980,10 +1982,29 @@ function onDeviceOrientation(ev) {
   }
 }
 
+let lastDsuMs = 0;
 function onDeviceMotion(ev) {
-  if (!gyroPermGranted || (gyroMode !== "aim" && gyroMode !== "aim_lt") || editMode || trackpadMode || hwActive) return;
+  if (!gyroPermGranted || editMode || trackpadMode || hwActive) return;
   const rr = ev.rotationRate;
   if (!rr) return;
+  // Stream raw 6-axis accel (G) + gyro (deg/s) for Cemuhook DSU (Dolphin / Cemu / Ryujinx)
+  if (gyroMode === "dsu" && ws && ws.readyState === 1) {
+    const now = performance.now();
+    if (now - lastDsuMs >= 16) {
+      lastDsuMs = now;
+      const ag = ev.accelerationIncludingGravity || {};
+      const g = 9.80665;
+      const ax = Math.round(((ag.x || 0) / g) * 1000) / 1000;
+      const ay = Math.round(((ag.y || 0) / g) * 1000) / 1000;
+      const az = Math.round(((ag.z || 0) / g) * 1000) / 1000;
+      const gp = Math.round((rr.alpha || 0) * 100) / 100;
+      const gy = Math.round((rr.beta || 0) * 100) / 100;
+      const gr = Math.round((rr.gamma || 0) * 100) / 100;
+      ws.send(JSON.stringify({ t: "g", a: [ax, ay, az], r: [gp, gy, gr] }));
+    }
+    return;
+  }
+  if (gyroMode !== "aim" && gyroMode !== "aim_lt") return;
   const ang = ((getScreenAngle() % 360) + 360) % 360;
   // Map phone yaw/pitch rates to right stick X/Y in landscape
   const a = rr.alpha || 0, b = rr.beta || 0;

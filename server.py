@@ -296,6 +296,7 @@ class SlotManager:
             "source": "touch",
             "rtt": None,
             "state": {"b": [], "a": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+            "motion": (0.0, 0.0, -1.0, 0.0, 0.0, 0.0),
             "last_host_push": 0.0,
         }
 
@@ -500,6 +501,148 @@ class SlotManager:
                 }
             )
         return out
+
+
+
+import asyncio
+
+DSU_MAGIC_CLIENT = b"DSUC"
+DSU_MAGIC_SERVER = b"DSUS"
+DSU_VERSION = 1001
+DSU_MSG_VERSION = 0x100000
+DSU_MSG_PORTS = 0x100001
+DSU_MSG_DATA = 0x100002
+
+
+def _dsu_pack(server_id: int, payload: bytes) -> bytes:
+    header = struct.pack("<4sHHII", DSU_MAGIC_SERVER, DSU_VERSION, len(payload), 0, server_id)
+    pkt = header + payload
+    crc = zlib.crc32(pkt) & 0xFFFFFFFF
+    return struct.pack("<4sHHII", DSU_MAGIC_SERVER, DSU_VERSION, len(payload), crc, server_id) + payload
+
+
+class DSUServerProtocol(asyncio.DatagramProtocol):
+    """Lightweight pure-Python Cemuhook DSU UDP server (port 26760) for Dolphin / Cemu / Ryujinx."""
+
+    def __init__(self, manager):
+        self.manager = manager
+        self.transport = None
+        self.server_id = 0x50414442  # 'PADB'
+        self.subscribers = {}  # addr -> expires_monotonic
+        self.pkt_counters = [0, 0, 0, 0]
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def _slot_mac(self, slot: int) -> bytes:
+        return bytes([0x50, 0x42, 0x00, 0x00, 0x00, slot + 1])
+
+    def _slot_info_payload(self, slot: int) -> bytes:
+        e = self.manager.slots.get(slot)
+        connected = bool(e and e["ws"] is not None)
+        state = 2 if connected else 0
+        model = 2 if connected else 0
+        conn = 2 if connected else 0
+        batt = 0x05 if connected else 0x00
+        return struct.pack("<IBBBB6sBB", DSU_MSG_PORTS, slot, state, model, conn, self._slot_mac(slot), batt, 0)
+
+    def _slot_data_payload(self, slot: int) -> bytes:
+        e = self.manager.slots.get(slot)
+        connected = bool(e and e["ws"] is not None)
+        state = 2 if connected else 0
+        model = 2 if connected else 0
+        conn = 2 if connected else 0
+        batt = 0x05 if connected else 0x00
+
+        self.pkt_counters[slot] = (self.pkt_counters[slot] + 1) & 0xFFFFFFFF
+        pkt_num = self.pkt_counters[slot]
+
+        b1 = b2 = home = touch = 0
+        lx = ly = rx = ry = 128
+        ax = ay = az = gp = gy = gr = 0.0
+        ts_us = int(time.monotonic() * 1_000_000)
+
+        if connected and e:
+            btns = set(e["state"].get("b", []))
+            a = e["state"].get("a", [0, 0, 0, 0, 0, 0])
+            if "back" in btns: b1 |= 0x01
+            if "l3" in btns: b1 |= 0x02
+            if "r3" in btns: b1 |= 0x04
+            if "start" in btns: b1 |= 0x08
+            if "up" in btns: b1 |= 0x10
+            if "right" in btns: b1 |= 0x20
+            if "down" in btns: b1 |= 0x40
+            if "left" in btns: b1 |= 0x80
+            if "lt" in btns or a[4] > 0.1: b2 |= 0x01
+            if "rt" in btns or a[5] > 0.1: b2 |= 0x02
+            if "lb" in btns: b2 |= 0x04
+            if "rb" in btns: b2 |= 0x08
+            if "y" in btns: b2 |= 0x10
+            if "b" in btns: b2 |= 0x20
+            if "a" in btns: b2 |= 0x40
+            if "x" in btns: b2 |= 0x80
+            if "guide" in btns: home = 1
+            if "touchpad" in btns: touch = 1
+
+            lx = max(0, min(255, int(round((a[0] + 1.0) * 127.5))))
+            ly = max(0, min(255, int(round((-a[1] + 1.0) * 127.5))))
+            rx = max(0, min(255, int(round((a[2] + 1.0) * 127.5))))
+            ry = max(0, min(255, int(round((-a[3] + 1.0) * 127.5))))
+
+            m = e.get("motion")
+            if m:
+                ax, ay, az, gp, gy, gr = m
+
+        return struct.pack(
+            "<IBBBB6sBBIBBBBBBBB12B12sQffffff",
+            DSU_MSG_DATA,
+            slot, state, model, conn, self._slot_mac(slot), batt,
+            1 if connected else 0,
+            pkt_num,
+            b1, b2, home, touch,
+            lx, ly, rx, ry,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            b"\x00" * 12,
+            ts_us,
+            ax, ay, az,
+            gp, gy, gr,
+        )
+
+    def datagram_received(self, data, addr):
+        if len(data) < 20 or data[:4] != DSU_MAGIC_CLIENT:
+            return
+        msg_type = struct.unpack_from("<I", data, 16)[0]
+        if msg_type == DSU_MSG_VERSION:
+            self.transport.sendto(_dsu_pack(self.server_id, struct.pack("<IH", DSU_MSG_VERSION, DSU_VERSION)), addr)
+        elif msg_type == DSU_MSG_PORTS and len(data) >= 24:
+            count = min(4, struct.unpack_from("<i", data, 20)[0])
+            for i in range(count):
+                if 24 + i < len(data):
+                    slot = data[24 + i]
+                    if 0 <= slot < 4:
+                        self.transport.sendto(_dsu_pack(self.server_id, self._slot_info_payload(slot)), addr)
+        elif msg_type == DSU_MSG_DATA:
+            self.subscribers[addr] = time.monotonic() + 5.0
+            for slot in range(4):
+                e = self.manager.slots.get(slot)
+                if e and e["ws"] is not None:
+                    self.transport.sendto(_dsu_pack(self.server_id, self._slot_data_payload(slot)), addr)
+
+    def push_slot(self, slot: int):
+        if not self.transport or not self.subscribers or not (0 <= slot < 4):
+            return
+        now = time.monotonic()
+        expired = [a for a, exp in self.subscribers.items() if exp < now]
+        for a in expired:
+            del self.subscribers[a]
+        if not self.subscribers:
+            return
+        pkt = _dsu_pack(self.server_id, self._slot_data_payload(slot))
+        for addr in list(self.subscribers.keys()):
+            try:
+                self.transport.sendto(pkt, addr)
+            except OSError:
+                pass
 
 
 HOST_HTML = r"""<!doctype html>
@@ -843,8 +986,31 @@ connectHostWs();
 </script></body></html>"""
 
 
-def make_app(manager: SlotManager, pair_url: str):
+def make_app(manager: SlotManager, pair_url: str, dsu_port: int = 26760):
     app = web.Application()
+    dsu_holder = {"proto": None, "transport": None}
+
+    async def start_dsu(_app):
+        if dsu_port <= 0:
+            return
+        loop = asyncio.get_running_loop()
+        try:
+            transport, proto = await loop.create_datagram_endpoint(
+                lambda: DSUServerProtocol(manager),
+                local_addr=("127.0.0.1", dsu_port),
+            )
+            dsu_holder["transport"] = transport
+            dsu_holder["proto"] = proto
+            print(f"[*] Cemuhook DSU Motion Server listening on 127.0.0.1:{dsu_port} (UDP)")
+        except OSError as exc:
+            print(f"[!] Could not bind DSU UDP port {dsu_port}: {exc}")
+
+    async def stop_dsu(_app):
+        if dsu_holder["transport"]:
+            dsu_holder["transport"].close()
+
+    app.on_startup.append(start_dsu)
+    app.on_cleanup.append(stop_dsu)
     connected_ws = set()
     host_ws_set = set()
     room_state = {
@@ -1145,9 +1311,25 @@ def make_app(manager: SlotManager, pair_url: str):
                     continue
 
                 t = data.get("t")
-                if t == "s" and assigned_slot is not None:
+                if t == "g" and assigned_slot is not None and assigned_slot in manager.slots:
+                    acc = data.get("a", [0.0, 0.0, -1.0])
+                    rot = data.get("r", [0.0, 0.0, 0.0])
+                    if len(acc) >= 3 and len(rot) >= 3:
+                        manager.slots[assigned_slot]["motion"] = (
+                            clamp(acc[0], -16.0, 16.0),
+                            clamp(acc[1], -16.0, 16.0),
+                            clamp(acc[2], -16.0, 16.0),
+                            clamp(rot[0], -2000.0, 2000.0),
+                            clamp(rot[1], -2000.0, 2000.0),
+                            clamp(rot[2], -2000.0, 2000.0),
+                        )
+                        if dsu_holder["proto"]:
+                            dsu_holder["proto"].push_slot(assigned_slot)
+                elif t == "s" and assigned_slot is not None:
                     prev_src = manager.slots[assigned_slot]["source"] if assigned_slot in manager.slots else "touch"
                     st, important = manager.apply_state(assigned_slot, data)
+                    if dsu_holder["proto"]:
+                        dsu_holder["proto"].push_slot(assigned_slot)
                     if st is not None and host_ws_set:
                         entry = manager.slots.get(assigned_slot)
                         now = time.monotonic()
@@ -1246,6 +1428,7 @@ def main():
     parser.add_argument("--url", type=str, default="", help="Override full public/HTTPS URL shown in QR (e.g. Cloudflare Tunnel)")
     parser.add_argument("--max-players", type=int, default=8, help="Max simultaneous controllers (default: 8)")
     parser.add_argument("--preallocate", type=int, default=0, help="Pre-plug N virtual DS4 pads on startup")
+    parser.add_argument("--dsu-port", type=int, default=26760, help="Cemuhook DSU UDP port (default: 26760, 0 to disable)")
     args = parser.parse_args()
 
     lan_ip = args.ip or get_lan_ip()
@@ -1267,7 +1450,7 @@ def main():
     qr.add_data(pair_url)
     qr.print_ascii(invert=True)
 
-    app = make_app(manager, pair_url)
+    app = make_app(manager, pair_url, dsu_port=args.dsu_port)
     web.run_app(app, host="0.0.0.0", port=args.port, print=None)
 
 

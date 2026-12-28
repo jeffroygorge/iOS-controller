@@ -4,12 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="PadBridge" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="theme-color" content="#0b0f14" />
-<link rel="icon" type="image/svg+xml" href="/logo.svg" />
-<link rel="apple-touch-icon" sizes="180x180" href="/icon.png" />
-<link rel="manifest" href="/manifest.json" />
 <title>PadBridge</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -20,13 +15,8 @@
     overscroll-behavior: none;
   }
   #canvas {
-    position: fixed;
-    top: env(safe-area-inset-top, 0px);
-    right: env(safe-area-inset-right, 0px);
-    bottom: env(safe-area-inset-bottom, 0px);
-    left: env(safe-area-inset-left, 0px);
-    overflow: hidden;
-    background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px);
+    position: fixed; inset: 0; overflow: hidden;
+    background-image: radial-gradient(rgba(255,255,255,.04) 1px, transparent 1px);
     background-size: 24px 24px;
   }
   #canvas.edit-grid {
@@ -36,35 +26,23 @@
     background-size: 2% 2%;
   }
 
-  /* Play Mode Menu Pill */
+  /* Compact Play Mode Menu Pill (easy thumb target, never covers shoulder triggers) */
   #menuPill {
-    position: fixed; top: max(8px, calc(env(safe-area-inset-top, 0px) + 6px));
-    left: 50%; transform: translateX(-50%);
+    position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
     z-index: 30; display: flex; align-items: center; gap: 7px;
     min-height: 36px; padding: 6px 14px; border-radius: 999px;
-    background: rgba(20, 26, 35, 0.92);
-    border: 1px solid rgba(255,255,255,.18); color: #e6edf3;
+    background: rgba(20, 26, 35, 0.72); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,.16); color: #e6edf3;
     font-size: 13px; font-weight: 700; cursor: pointer;
-    box-shadow: 0 3px 10px rgba(0,0,0,.45);
   }
   #menuPill.hidden { display: none; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: #f85149; flex-shrink: 0; }
   .dot.ok { background: #3fb950; }
 
-  /* Portrait Rotation Hint */
-  #portraitHint {
-    position: fixed; inset: 0; z-index: 50;
-    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-    background: rgba(11, 15, 20, 0.92); text-align: center; padding: 24px;
-  }
-  #portraitHint.visible { display: flex; }
-  #portraitHint .rot-icon { font-size: 38px; opacity: 0.9; }
-
   /* Toast */
   #toast {
-    position: fixed; top: max(54px, calc(env(safe-area-inset-top, 0px) + 50px));
-    left: 50%; transform: translateX(-50%);
-    z-index: 70; background: #1f6feb; color: #fff;
+    position: fixed; top: max(54px, calc(env(safe-area-inset-top) + 48px)); left: 50%; transform: translateX(-50%);
+    z-index: 70; background: rgba(31, 111, 235, 0.96); color: #fff;
     padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
     opacity: 0; pointer-events: none; transition: opacity 0.18s ease; white-space: nowrap;
   }
@@ -80,71 +58,72 @@
   button.success { background: #238636; border-color: #2ea043; }
   button.warn { background: #9e6a03; border-color: #d29922; }
   button.danger { background: #b62324; border-color: #f85149; }
-  button.toggle-on { background: #132a1d; border-color: #2ea043; color: #7ee787; }
 
-  /* Play Mode Essentials Drawer */
+  /* Play Mode Menu Modal */
   #menuModal, #qrModal {
-    position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 60;
+    position: fixed; inset: 0; background: rgba(0,0,0,.76); z-index: 60;
     display: none; align-items: center; justify-content: center; padding: 14px;
   }
   #menuModal.visible, #qrModal.visible { display: flex; }
   #menuCard, #qrCard {
     background: #161b22; border: 1px solid #30363d; border-radius: 16px;
-    padding: 15px; width: min(390px, 94vw); max-height: 92dvh; overflow-y: auto;
+    padding: 16px; width: min(440px, 94vw); max-height: 92dvh; overflow-y: auto;
   }
   .modal-head {
     display: flex; justify-content: space-between; align-items: center; gap: 10px;
     margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #262c36;
   }
-  .brand-line { display: flex; align-items: center; gap: 8px; }
-  .brand-line svg { width: 26px; height: 26px; border-radius: 6px; flex-shrink: 0; }
-  .status-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+  .status-line { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
   .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .field { display: flex; flex-direction: column; gap: 4px; }
-  .field.span2 { grid-column: span 2; }
   .field label { font-size: 11px; color: #8b949e; font-weight: 600; }
   .field select { width: 100%; padding: 8px 10px; }
-  .action-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .action-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 12px; }
   .action-row button { padding: 9px 6px; font-size: 12px; }
-  #reconnectBtn { width: 100%; margin-top: 10px; display: none; }
-  #nintSwapRow { margin-top: 10px; display: none; }
-  #nintSwapBtn { width: 100%; font-size: 12px; }
 
-  /* Centered Slim Edit Bar (leaves ZL/L/R/ZR uncovered) */
-  #editBar {
-    position: fixed; left: 50%; transform: translateX(-50%);
-    z-index: 40; display: none; align-items: center; gap: 5px;
-    padding: 4px 6px; border-radius: 999px;
-    background: rgba(20, 26, 35, 0.94); border: 1px solid #38414e;
-    box-shadow: 0 4px 16px rgba(0,0,0,.55); max-width: 96vw;
+  /* Minimal Edit Mode Corner Bars */
+  .edit-corner {
+    position: fixed; z-index: 40; display: none; align-items: center; gap: 6px;
   }
-  #editBar.visible { display: flex; }
-  #editBar.top { top: max(6px, calc(env(safe-area-inset-top, 0px) + 4px)); }
-  #editBar.bottom { bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) + 4px)); }
-  #editBar button { border-radius: 999px; padding: 6px 10px; font-size: 11px; }
+  .edit-corner.visible { display: flex; }
+  .edit-corner.top { top: max(8px, env(safe-area-inset-top)); }
+  .edit-corner.bottom { bottom: max(8px, env(safe-area-inset-bottom)); }
+  #editCornerL { left: max(8px, env(safe-area-inset-left)); }
+  #editCornerR { right: max(8px, env(safe-area-inset-right)); }
+  .edit-corner button {
+    border-radius: 999px; padding: 7px 12px;
+    background: rgba(22, 27, 34, 0.92); backdrop-filter: blur(8px);
+    box-shadow: 0 4px 14px rgba(0,0,0,.45);
+  }
+  .edit-corner button.primary { background: #1f6feb; }
+  .edit-corner button.success { background: #238636; }
+  .edit-corner button.warn { background: #9e6a03; }
+  .edit-corner button.danger { background: #b62324; }
 
   /* + Add Popover */
   #addMenu {
     position: fixed; z-index: 45; display: none; flex-direction: column; gap: 6px;
-    background: #161b22; border: 1px solid #38414e; border-radius: 14px;
-    padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.6); min-width: 132px;
+    left: max(8px, env(safe-area-inset-left));
+    background: rgba(22, 27, 34, 0.97); border: 1px solid #38414e; border-radius: 14px;
+    padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.6); min-width: 136px;
   }
   #addMenu.visible { display: flex; }
-  #addMenu.top { top: max(48px, calc(env(safe-area-inset-top, 0px) + 46px)); }
-  #addMenu.bottom { bottom: max(48px, calc(env(safe-area-inset-bottom, 0px) + 46px)); }
+  #addMenu.top { top: max(50px, calc(env(safe-area-inset-top) + 46px)); }
+  #addMenu.bottom { bottom: max(50px, calc(env(safe-area-inset-bottom) + 46px)); }
   #addMenu button { text-align: left; }
 
-  /* Smart Opposite-Side Inspector */
+  /* Smart Opposite-Side Inspector Card */
   #inspector {
     position: fixed; top: 50%; transform: translateY(-50%); z-index: 42;
     display: none; flex-direction: column; gap: 8px;
-    width: min(260px, 46vw); max-height: 76dvh; overflow-y: auto;
-    background: #151b24; border: 1px solid #d29922; border-radius: 14px; padding: 10px;
+    width: min(268px, 46vw); max-height: 76dvh; overflow-y: auto;
+    background: rgba(20, 26, 35, 0.96); backdrop-filter: blur(10px);
+    border: 1px solid #d29922; border-radius: 14px; padding: 10px;
     box-shadow: 0 10px 28px rgba(0,0,0,.65);
   }
   #inspector.visible { display: flex; }
-  #inspector.dock-left { left: max(10px, calc(env(safe-area-inset-left, 0px) + 6px)); right: auto; }
-  #inspector.dock-right { right: max(10px, calc(env(safe-area-inset-right, 0px) + 6px)); left: auto; }
+  #inspector.dock-left { left: max(10px, env(safe-area-inset-left)); right: auto; }
+  #inspector.dock-right { right: max(10px, env(safe-area-inset-right)); left: auto; }
   .insp-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: #f0b775; }
   .insp-head button { padding: 3px 8px; font-size: 11px; }
   .insp-row { display: flex; gap: 6px; align-items: center; }
@@ -154,19 +133,18 @@
     border-radius: 8px; padding: 6px 8px; font-size: 12px; width: 100%;
   }
   .slider-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8b949e; }
-  .slider-row span.lbl { width: 26px; font-weight: 700; color: #e6edf3; }
+  .slider-row span.lbl { width: 16px; font-weight: 700; color: #e6edf3; }
   .slider-row input[type="range"] { flex: 1; accent-color: #f0883e; margin: 0; }
-  .slider-row span.val { width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
-  .swatches { display: flex; gap: 5px; justify-content: space-between; align-items: center; }
-  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; padding: 0; flex: 0 0 auto; }
-  .swatch.auto-swatch { background: conic-gradient(#3fb950 0 90deg, #f85149 90deg 180deg, #58a6ff 180deg 270deg, #d29922 270deg 360deg); }
-  .swatch.picked { border-color: #fff; transform: scale(1.14); }
+  .slider-row span.val { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  .swatches { display: flex; gap: 6px; justify-content: space-between; align-items: center; }
+  .swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; padding: 0; flex: 0 0 auto; }
+  .swatch.picked { border-color: #fff; transform: scale(1.1); }
 
   /* Controls */
   .ctrl {
     position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-weight: 800; letter-spacing: 0.4px; line-height: 1.05;
-    background: rgba(33, 40, 51, 0.88); border: 2px solid var(--accent, #58a6ff);
+    font-weight: 800; font-size: clamp(12px, 2.5vw, 18px); letter-spacing: 0.4px; line-height: 1.05;
+    background: rgba(33, 40, 51, 0.85); border: 2px solid var(--accent, #58a6ff);
     color: #f0f6fc; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.4);
     transition: transform 0.04s ease, background 0.04s ease;
     text-align: center;
@@ -176,14 +154,16 @@
   .ctrl.shape-rect { border-radius: 14px; }
   .ctrl.shape-tile {
     border-radius: 0; border-width: 1px;
-    background: rgba(24, 30, 39, 0.90);
+    background: rgba(24, 30, 39, 0.88);
     box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
   }
   .ctrl.active {
     background: var(--accent, #58a6ff); color: #0b0f14;
     transform: scale(0.95); box-shadow: 0 0 18px var(--accent, #58a6ff);
   }
-  .ctrl.shape-tile.active { transform: none; box-shadow: inset 0 0 28px rgba(0,0,0,.22); }
+  .ctrl.shape-tile.active {
+    transform: none; box-shadow: inset 0 0 28px rgba(0,0,0,.22);
+  }
   .ctrl.editing { outline: 2px dashed rgba(240,136,62,.65); outline-offset: 2px; }
   .ctrl.shape-tile.editing { outline-offset: -3px; }
   .ctrl.selected { outline: 2px solid #f0883e; box-shadow: 0 0 0 4px rgba(240,136,62,.28); z-index: 15; }
@@ -191,17 +171,15 @@
 
   .latch-badge {
     position: absolute; top: 5px; right: 7px; font-size: 9px; font-weight: 700;
-    opacity: 0.78; pointer-events: none;
-  }
-  .ctrl.shape-circle .latch-badge {
-    top: 12%; left: 50%; right: auto; transform: translateX(-50%);
+    opacity: 0.72; pointer-events: none;
   }
   .edit-sub {
-    display: none; font-size: 9px; font-weight: 600; opacity: 0.86;
+    display: none; font-size: 9px; font-weight: 600; opacity: 0.84;
     color: #f0b775; margin-top: 3px; letter-spacing: 0; pointer-events: none;
   }
   .ctrl.editing .edit-sub { display: block; }
 
+  /* Clear resize handle shown ONLY on the selected control */
   .resize-handle {
     position: absolute; right: 2px; bottom: 2px; width: 28px; height: 28px;
     background: #f0883e; color: #0b0f14; border: 2px solid #0b0f14; border-radius: 8px;
@@ -209,11 +187,10 @@
     font-size: 15px; font-weight: 900; line-height: 1; z-index: 8;
     box-shadow: 0 2px 8px rgba(0,0,0,.5);
   }
-  .ctrl.shape-circle .resize-handle { right: 9%; bottom: 9%; }
   .ctrl.selected .resize-handle { display: flex; }
 
   /* Fixed Analog Stick */
-  .ctrl.kind-stick.shape-circle { border-radius: 50%; background: rgba(22, 27, 34, 0.78); }
+  .ctrl.kind-stick.shape-circle { border-radius: 50%; background: rgba(22, 27, 34, 0.72); }
   .stick-ring {
     position: absolute; inset: 14%; border-radius: 50%;
     border: 1px dashed rgba(255,255,255,.18); pointer-events: none;
@@ -223,11 +200,11 @@
     background: radial-gradient(circle at 35% 35%, #6e7681, #2d333b);
     border: 2px solid var(--accent, #58a6ff);
     display: flex; align-items: center; justify-content: center;
-    color: #e6edf3; will-change: transform;
+    font-size: 12px; color: #e6edf3; will-change: transform;
   }
 
   /* Floating Stick Zone */
-  .ctrl.kind-stick.stick-float { background: rgba(18, 24, 32, 0.82); overflow: hidden; }
+  .ctrl.kind-stick.stick-float { background: rgba(18, 24, 32, 0.78); overflow: hidden; }
   .float-base {
     position: absolute; left: 50%; top: 50%; width: 108px; height: 108px;
     transform: translate(-50%, -50%); border-radius: 50%;
@@ -243,10 +220,10 @@
   .ctrl.stick-float .edit-sub { position: absolute; top: 8px; }
 
   /* 8-Way D-Pad */
-  .ctrl.kind-dpad { border-radius: 22%; background: rgba(22, 27, 34, 0.78); }
+  .ctrl.kind-dpad { border-radius: 22%; background: rgba(22, 27, 34, 0.72); }
   .dpad-arm {
     position: absolute; background: #2d333b; border-radius: 6px; pointer-events: none;
-    display: flex; align-items: center; justify-content: center; font-size: inherit; color: #8b949e;
+    display: flex; align-items: center; justify-content: center; font-size: 11px; color: #8b949e;
   }
   .dpad-u { top: 8%; left: 34%; width: 32%; height: 30%; }
   .dpad-d { bottom: 8%; left: 34%; width: 32%; height: 30%; }
@@ -254,15 +231,10 @@
   .dpad-r { right: 8%; top: 34%; width: 30%; height: 32%; }
   .dpad-arm.lit { background: var(--accent, #58a6ff); color: #0b0f14; }
 
-  /* Compact Share QR Modal (fits landscape without scrolling) */
-  #qrCard {
-    text-align: center; width: min(320px, 90vw);
-    display: flex; flex-direction: column; align-items: center; gap: 8px;
-  }
-  #qrImg {
-    width: min(210px, 50dvh); height: min(210px, 50dvh);
-    background: #fff; border-radius: 10px; display: block;
-  }
+  /* QR Modal */
+  #qrCard { text-align: center; width: min(360px, 94vw); }
+  #qrImg { width: 220px; height: 220px; background: #fff; border-radius: 10px; margin: 10px auto; display: block; }
+  #qrUrlText { font-size: 11px; color: #8b949e; word-break: break-all; max-height: 54px; overflow: auto; margin: 8px 0; }
 </style>
 </head>
 <body>
@@ -270,42 +242,20 @@
 <div id="canvas"></div>
 <div id="toast"></div>
 
-<!-- Portrait Orientation Hint -->
-<div id="portraitHint">
-  <div class="rot-icon">📱↻</div>
-  <div style="font-size:17px;font-weight:700">Rotate to Landscape</div>
-  <div style="font-size:13px;color:#8b949e;max-width:260px">Turn your phone sideways for the best controller layout.</div>
-  <button id="dismissPortraitBtn" class="pill" style="margin-top:4px">Play in Portrait Anyway</button>
-</div>
-
-<!-- Play Mode Menu Pill -->
+<!-- Play Mode Compact Menu Pill -->
 <button id="menuPill">
   <span id="pillDot" class="dot"></span>
   <span id="pillText">Connecting</span>
   <span style="opacity:.75">☰</span>
 </button>
 
-<!-- Essentials-Only Phone Menu -->
+<!-- Play Mode Menu Drawer -->
 <div id="menuModal">
   <div id="menuCard">
     <div class="modal-head">
-      <div class="brand-line">
-        <svg viewBox="0 0 180 180" aria-hidden="true">
-          <rect width="180" height="180" rx="40" fill="#131d32"/>
-          <path d="M74 58 A22 22 0 0 1 106 58" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/>
-          <path d="M62 47 A38 38 0 0 1 118 47" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" opacity="0.72"/>
-          <path d="M56 72 H124 C135 72 143 80 146 92 L152 121 C154 132 145 141 135 139 C128 137 123 130 119 122 C116 116 111 113 105 113 H75 C69 113 64 116 61 122 C57 130 52 137 45 139 C35 141 26 132 28 121 L34 92 C37 80 45 72 56 72 Z" fill="#f1f5f9"/>
-          <rect x="49" y="88" width="24" height="8" rx="3" fill="#0f172a"/>
-          <rect x="57" y="80" width="8" height="24" rx="3" fill="#0f172a"/>
-          <circle cx="119" cy="83" r="5" fill="#f59e0b"/>
-          <circle cx="129" cy="92" r="5" fill="#22c55e"/>
-          <circle cx="119" cy="101" r="5" fill="#ef4444"/>
-          <circle cx="109" cy="92" r="5" fill="#3b82f6"/>
-        </svg>
-        <div class="status-line">
-          <span id="drawerDot" class="dot"></span>
-          <span id="drawerStatus">Connecting…</span>
-        </div>
+      <div class="status-line">
+        <span id="drawerDot" class="dot"></span>
+        <span id="drawerStatus">Connecting…</span>
       </div>
       <button id="closeMenuBtn" class="pill">Close</button>
     </div>
@@ -322,26 +272,33 @@
           <option value="ps">PlayStation</option>
         </select>
       </div>
-      <div class="field span2">
+      <div class="field">
+        <label>Virtual Controller</label>
+        <select id="modeSel">
+          <option value="ds4">DS4 (8P+)</option>
+          <option value="x360">Xbox (4P)</option>
+          <option value="auto">Auto</option>
+        </select>
+      </div>
+      <div class="field">
         <label>Layout Preset</label>
         <select id="presetSel"></select>
       </div>
     </div>
-    <div id="nintSwapRow">
-      <button id="nintSwapBtn">Steam A↔B Swap: OFF</button>
-    </div>
-    <button id="reconnectBtn" class="success">Reconnect to PC</button>
     <div class="action-row">
       <button id="editBtn" class="warn">Edit</button>
+      <button id="pushAllBtn" class="success">Push All</button>
       <button id="qrBtn" class="primary">Share QR</button>
       <button id="wakeBtn">Awake: ON</button>
     </div>
   </div>
 </div>
 
-<!-- Centered Slim Edit Mode Bar -->
-<div id="editBar" class="top">
+<!-- Edit Mode Minimal Corner Bars -->
+<div id="editCornerL" class="edit-corner top">
   <button id="addMenuBtn" class="primary">+ Add ▾</button>
+</div>
+<div id="editCornerR" class="edit-corner top">
   <button id="flipEditBtn" title="Flip bar top/bottom">⇅</button>
   <button id="snapBtn">Snap</button>
   <button id="savePcBtn" class="success">Save PC</button>
@@ -368,22 +325,15 @@
     <input id="inspLabel" type="text" placeholder="Auto label" />
     <select id="inspShape" title="Shape / Style"></select>
   </div>
-  <div id="inspSizeRow" class="slider-row">
-    <span class="lbl">Size</span>
-    <input id="inspS" type="range" min="10" max="100" step="2" />
-    <span id="inspSVal" class="val">20%</span>
+  <div class="slider-row">
+    <span class="lbl">W</span>
+    <input id="inspW" type="range" min="6" max="100" step="2" />
+    <span id="inspWVal" class="val">12%</span>
   </div>
-  <div id="inspWHRows" style="display:flex;flex-direction:column;gap:6px">
-    <div class="slider-row">
-      <span class="lbl">W</span>
-      <input id="inspW" type="range" min="6" max="100" step="2" />
-      <span id="inspWVal" class="val">12%</span>
-    </div>
-    <div class="slider-row">
-      <span class="lbl">H</span>
-      <input id="inspH" type="range" min="8" max="100" step="2" />
-      <span id="inspHVal" class="val">18%</span>
-    </div>
+  <div class="slider-row">
+    <span class="lbl">H</span>
+    <input id="inspH" type="range" min="8" max="100" step="2" />
+    <span id="inspHVal" class="val">18%</span>
   </div>
   <div id="inspLatchRow" class="insp-row">
     <button id="inspLatch">Tap-to-Hold: OFF</button>
@@ -395,28 +345,22 @@
   </div>
 </div>
 
-<!-- Compact Share QR Modal -->
+<!-- Share QR Modal -->
 <div id="qrModal">
   <div id="qrCard">
-    <div style="font-weight:700;font-size:15px">Share Layout &amp; Connect</div>
-    <div style="font-size:11px;color:#8b949e">Scan with another phone to join with this layout.</div>
+    <div style="font-weight:700;font-size:16px">Share Layout & Connect</div>
+    <div style="font-size:12px;color:#8b949e;margin-top:4px">Scan with another phone to join this PC with your exact layout.</div>
     <img id="qrImg" alt="Share QR Code" />
-    <div style="display:flex;gap:8px;justify-content:center;width:100%">
-      <button id="copyLinkBtn" class="primary" style="flex:1">Copy Link</button>
-      <button id="closeQrBtn" style="flex:1">Close</button>
+    <div id="qrUrlText"></div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:10px">
+      <button id="copyLinkBtn" class="primary">Copy Link</button>
+      <button id="closeQrBtn">Close</button>
     </div>
   </div>
 </div>
 
 <script>
-// Indices 0..5 kept stable for saved presets; 6 = PlayStation Pink; -1 = Console Auto
-const COLORS = ["#58a6ff", "#3fb950", "#f85149", "#d29922", "#bc8cff", "#8b949e", "#f778ba"];
-const CONSOLE_COLORS = {
-  ps:       { y: "#3fb950", b: "#f85149", a: "#58a6ff", x: "#f778ba" },
-  xbox:     { y: "#d29922", b: "#f85149", a: "#3fb950", x: "#58a6ff" },
-  nintendo: { y: "#d29922", b: "#3fb950", a: "#f85149", x: "#58a6ff" }
-};
-const NINT_SWAP_MAP = { a: "b", b: "a", x: "y", y: "x" };
+const COLORS = ["#58a6ff", "#3fb950", "#f85149", "#d29922", "#bc8cff", "#8b949e"];
 const SHAPES = ["circle", "pill", "rect", "tile"];
 const KINDS = ["btn", "stick", "dpad"];
 
@@ -488,31 +432,31 @@ const BTN_SHAPE_OPTIONS = [
   ["circle", "Circle"],
   ["pill", "Pill"],
   ["rect", "Rect"],
-  ["tile", "Tile"]
+  ["tile", "Tile (Sharp)"]
 ];
 const STICK_SHAPE_OPTIONS = [
-  ["circle", "Circle"],
-  ["tile", "Float Tile"],
-  ["rect", "Float Rect"]
+  ["circle", "Fixed Circle"],
+  ["tile", "Float Zone (Tile)"],
+  ["rect", "Float Zone (Rect)"]
 ];
 
 const BUILTIN_PRESETS = {
   full: {
     label: "Full Pad",
     controls: [
-      { id:"lt", kind:"btn",   bind:"lt",    label:"", x:2,    y:4,    w:14,   h:13, shape:"pill",   color:5 },
-      { id:"lb", kind:"btn",   bind:"lb",    label:"", x:18,   y:4,    w:14,   h:13, shape:"pill",   color:5 },
-      { id:"rb", kind:"btn",   bind:"rb",    label:"", x:68,   y:4,    w:14,   h:13, shape:"pill",   color:5 },
-      { id:"rt", kind:"btn",   bind:"rt",    label:"", x:84,   y:4,    w:14,   h:13, shape:"pill",   color:5 },
-      { id:"ls", kind:"stick", bind:"l",     label:"", x:5.5,  y:27,   w:21,   h:42, s:42, shape:"circle", color:0 },
-      { id:"dp", kind:"dpad",  bind:"dpad",  label:"", x:24.5, y:58,   w:17,   h:34, s:34, shape:"rect",   color:5 },
-      { id:"rs", kind:"stick", bind:"r",     label:"", x:58,   y:57,   w:18,   h:36, s:36, shape:"circle", color:4 },
-      { id:"bk", kind:"btn",   bind:"back",  label:"", x:41,   y:84,   w:8,    h:12, shape:"pill",   color:5 },
-      { id:"st", kind:"btn",   bind:"start", label:"", x:51,   y:84,   w:8,    h:12, shape:"pill",   color:5 },
-      { id:"n",  kind:"btn",   bind:"y",     label:"", x:79.2, y:20.5, w:9.6,  h:19, s:19, shape:"circle", color:-1 },
-      { id:"w",  kind:"btn",   bind:"x",     label:"", x:70.2, y:38.5, w:9.6,  h:19, s:19, shape:"circle", color:-1 },
-      { id:"e",  kind:"btn",   bind:"b",     label:"", x:88.2, y:38.5, w:9.6,  h:19, s:19, shape:"circle", color:-1 },
-      { id:"s",  kind:"btn",   bind:"a",     label:"", x:79.2, y:56.5, w:9.6,  h:19, s:19, shape:"circle", color:-1 }
+      { id:"lt", kind:"btn", bind:"lt", label:"", x:4, y:6, w:12, h:13, shape:"pill", color:5 },
+      { id:"lb", kind:"btn", bind:"lb", label:"", x:18, y:6, w:12, h:13, shape:"pill", color:5 },
+      { id:"rb", kind:"btn", bind:"rb", label:"", x:70, y:6, w:12, h:13, shape:"pill", color:5 },
+      { id:"rt", kind:"btn", bind:"rt", label:"", x:84, y:6, w:12, h:13, shape:"pill", color:5 },
+      { id:"ls", kind:"stick", bind:"l", label:"", x:5, y:28, w:21, h:42, shape:"circle", color:0 },
+      { id:"dp", kind:"dpad", bind:"dpad", label:"", x:24, y:56, w:17, h:34, shape:"rect", color:5 },
+      { id:"rs", kind:"stick", bind:"r", label:"", x:59, y:56, w:17, h:34, shape:"circle", color:4 },
+      { id:"bk", kind:"btn", bind:"back", label:"", x:41, y:82, w:8, h:11, shape:"pill", color:5 },
+      { id:"st", kind:"btn", bind:"start", label:"", x:51, y:82, w:8, h:11, shape:"pill", color:5 },
+      { id:"n",  kind:"btn", bind:"y", label:"", x:80, y:24, w:9, h:18, shape:"circle", color:3 },
+      { id:"w",  kind:"btn", bind:"x", label:"", x:72, y:39, w:9, h:18, shape:"circle", color:0 },
+      { id:"e",  kind:"btn", bind:"b", label:"", x:88, y:39, w:9, h:18, shape:"circle", color:1 },
+      { id:"s",  kind:"btn", bind:"a", label:"", x:80, y:54, w:9, h:18, shape:"circle", color:2 }
     ]
   },
   quad_kart: {
@@ -527,33 +471,34 @@ const BUILTIN_PRESETS = {
   joycon: {
     label: "Switch / Kart",
     controls: [
-      { id:"lt", kind:"btn",   bind:"lt",    label:"ITEM",  x:3,  y:4,  w:18, h:15, shape:"pill",   color:3 },
-      { id:"rt", kind:"btn",   bind:"rt",    label:"DRIFT", x:79, y:4,  w:18, h:15, shape:"pill",   color:0 },
-      { id:"ls", kind:"stick", bind:"l",     label:"STEER", x:6,  y:32, w:26, h:52, s:52, shape:"circle", color:0 },
-      { id:"st", kind:"btn",   bind:"start", label:"",      x:45, y:84, w:10, h:12, shape:"pill",   color:5 },
-      { id:"n",  kind:"btn",   bind:"y",     label:"LOOK",  x:76, y:24, w:10, h:20, s:20, shape:"circle", color:5 },
-      { id:"w",  kind:"btn",   bind:"x",     label:"",      x:65, y:44, w:10, h:20, s:20, shape:"circle", color:-1 },
-      { id:"e",  kind:"btn",   bind:"b",     label:"GAS",   x:84, y:41, w:13, h:26, s:26, shape:"circle", color:1 },
-      { id:"s",  kind:"btn",   bind:"a",     label:"BRAKE", x:75, y:65, w:11, h:22, s:22, shape:"circle", color:2 }
+      { id:"lt", kind:"btn", bind:"lt", label:"ITEM", x:5, y:8, w:18, h:16, shape:"pill", color:3 },
+      { id:"rt", kind:"btn", bind:"rt", label:"DRIFT", x:77, y:8, w:18, h:16, shape:"pill", color:0 },
+      { id:"ls", kind:"stick", bind:"l", label:"STEER", x:8, y:34, w:28, h:54, shape:"circle", color:0 },
+      { id:"st", kind:"btn", bind:"start", label:"", x:45, y:80, w:10, h:13, shape:"pill", color:5 },
+      { id:"n",  kind:"btn", bind:"y", label:"LOOK", x:75, y:24, w:11, h:20, shape:"circle", color:5 },
+      { id:"w",  kind:"btn", bind:"x", label:"", x:63, y:44, w:11, h:20, shape:"circle", color:0 },
+      { id:"e",  kind:"btn", bind:"b", label:"GAS", x:85, y:42, w:13, h:26, shape:"circle", color:1 },
+      { id:"s",  kind:"btn", bind:"a", label:"BRAKE", x:74, y:64, w:12, h:22, shape:"circle", color:2 }
     ]
   },
   smash: {
     label: "Smash / Fight",
     controls: [
-      { id:"lb", kind:"btn",   bind:"lb",    label:"GRAB",   x:3,  y:4,  w:15, h:14, shape:"pill",   color:4 },
-      { id:"lt", kind:"btn",   bind:"lt",    label:"SHIELD", x:20, y:4,  w:15, h:14, shape:"pill",   color:0 },
-      { id:"rb", kind:"btn",   bind:"rb",    label:"SHIELD", x:65, y:4,  w:15, h:14, shape:"pill",   color:0 },
-      { id:"rt", kind:"btn",   bind:"rt",    label:"GRAB",   x:82, y:4,  w:15, h:14, shape:"pill",   color:4 },
-      { id:"ls", kind:"stick", bind:"l",     label:"MOVE",   x:5,  y:31, w:25, h:50, s:50, shape:"circle", color:0 },
-      { id:"rs", kind:"stick", bind:"r",     label:"C",      x:52, y:57, w:17, h:34, s:34, shape:"circle", color:3 },
-      { id:"st", kind:"btn",   bind:"start", label:"",       x:46, y:84, w:8,  h:12, shape:"pill",   color:5 },
-      { id:"n",  kind:"btn",   bind:"y",     label:"JUMP",   x:77, y:24, w:14, h:17, shape:"pill",   color:5 },
-      { id:"e",  kind:"btn",   bind:"b",     label:"A",      x:82, y:43, w:13, h:26, s:26, shape:"circle", color:1 },
-      { id:"s",  kind:"btn",   bind:"a",     label:"B",      x:69, y:51, w:10.5, h:21, s:21, shape:"circle", color:2 }
+      { id:"lb", kind:"btn", bind:"lb", label:"GRAB", x:5, y:7, w:15, h:15, shape:"pill", color:4 },
+      { id:"lt", kind:"btn", bind:"lt", label:"SHIELD", x:22, y:7, w:15, h:15, shape:"pill", color:0 },
+      { id:"rb", kind:"btn", bind:"rb", label:"SHIELD", x:63, y:7, w:15, h:15, shape:"pill", color:0 },
+      { id:"rt", kind:"btn", bind:"rt", label:"GRAB", x:80, y:7, w:15, h:15, shape:"pill", color:4 },
+      { id:"ls", kind:"stick", bind:"l", label:"MOVE", x:5, y:30, w:26, h:52, shape:"circle", color:0 },
+      { id:"rs", kind:"stick", bind:"r", label:"C", x:53, y:56, w:18, h:36, shape:"circle", color:3 },
+      { id:"st", kind:"btn", bind:"start", label:"", x:45, y:82, w:8, h:11, shape:"pill", color:5 },
+      { id:"n",  kind:"btn", bind:"y", label:"JUMP", x:76, y:24, w:12, h:20, shape:"pill", color:5 },
+      { id:"e",  kind:"btn", bind:"b", label:"A", x:81, y:44, w:14, h:28, shape:"circle", color:1 },
+      { id:"s",  kind:"btn", bind:"a", label:"B", x:68, y:52, w:11, h:22, shape:"circle", color:2 }
     ]
   }
 };
 
+// Persistent per-phone ID so refreshing reclaims the same player slot cleanly
 let clientId = localStorage.getItem("padbridge_cid");
 if (!clientId) {
   clientId = (crypto.randomUUID ? crypto.randomUUID() : "ph_" + Math.random().toString(36).slice(2) + Date.now());
@@ -563,57 +508,14 @@ if (!clientId) {
 function isFloatingStick(c) {
   return c.kind === "stick" && (c.shape === "tile" || c.shape === "rect");
 }
-function isRoundControl(c) {
-  if (c.kind === "btn") return (c.shape || "circle") === "circle";
-  if (c.kind === "stick") return !isFloatingStick(c);
-  if (c.kind === "dpad") return true;
-  return false;
-}
-function resolveColor(c) {
-  if (c.color === -1 || c.color === null || c.color === undefined) {
-    const pal = CONSOLE_COLORS[glyphStyle] || CONSOLE_COLORS.nintendo;
-    if (c.kind === "btn" && pal[c.bind]) return pal[c.bind];
-    return COLORS[0];
-  }
-  return COLORS[c.color] || COLORS[0];
-}
-
-function getControlBox(c, cw, ch) {
-  const safeW = Math.max(cw, 1);
-  const safeH = Math.max(ch, 1);
-  if (isRoundControl(c)) {
-    const minSide = Math.min(safeW, safeH);
-    const s = Math.max(10, Math.min(100, Number(c.s || c.h || 20)));
-    const px = Math.max(34, (s / 100) * minSide);
-    const wPct = (px / safeW) * 100;
-    const hPct = (px / safeH) * 100;
-    const cx = c.x + (c.w || wPct) / 2;
-    const cy = c.y + (c.h || hPct) / 2;
-    const leftPct = Math.max(0, Math.min(100 - wPct, cx - wPct / 2));
-    const topPct = Math.max(0, Math.min(100 - hPct, cy - hPct / 2));
-    return { leftPct, topPct, wPct, hPct, wPx: px, hPx: px, s, isRound: true };
-  }
-  const wPct = Math.max(6, Math.min(100, c.w));
-  const hPct = Math.max(8, Math.min(100, c.h));
-  const leftPct = Math.max(0, Math.min(100 - wPct, c.x));
-  const topPct = Math.max(0, Math.min(100 - hPct, c.y));
-  return {
-    leftPct, topPct, wPct, hPct,
-    wPx: (wPct / 100) * safeW,
-    hPx: (hPct / 100) * safeH,
-    s: c.h, isRound: false
-  };
-}
 
 function encodeLayout(list) {
   const compact = list.map(c => [
     KINDS.indexOf(c.kind), c.bind, c.label || "",
     Math.round(c.x * 10) / 10, Math.round(c.y * 10) / 10,
     Math.round(c.w * 10) / 10, Math.round(c.h * 10) / 10,
-    Math.max(0, SHAPES.indexOf(c.shape || "circle")),
-    c.color !== undefined ? c.color : -1,
-    c.latch ? 1 : 0,
-    c.s ? Math.round(c.s) : 0
+    Math.max(0, SHAPES.indexOf(c.shape || "circle")), c.color ?? 0,
+    c.latch ? 1 : 0
   ]);
   const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
   return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -629,9 +531,8 @@ function decodeLayout(str) {
     bind: r[1], label: r[2] || "",
     x: r[3], y: r[4], w: r[5], h: r[6],
     shape: SHAPES[r[7]] || "circle",
-    color: r[8] !== undefined ? r[8] : -1,
-    latch: Boolean(r[9]),
-    s: r[10] || undefined
+    color: r[8] ?? 0,
+    latch: Boolean(r[9])
   }));
 }
 
@@ -640,7 +541,6 @@ let controls = [];
 let pcPresets = {};
 let currentPresetKey = "builtin:full";
 let glyphStyle = localStorage.getItem("padbridge_glyphs") || "nintendo";
-let swapNintendoPC = localStorage.getItem("padbridge_swap_nint") === "1";
 let loadedFromHash = false;
 let isDirty = false;
 let editMode = false;
@@ -649,11 +549,7 @@ let snapToGrid = true;
 let selectedId = null;
 let ws = null;
 let reconnectTimer = null;
-let manualDisconnect = false;
 let maxPlayers = 8;
-let portraitDismissed = false;
-let lastCanvasW = 0;
-let lastCanvasH = 0;
 
 let wakeEnabled = localStorage.getItem("padbridge_wake") !== "0";
 let wakeLock = null;
@@ -668,7 +564,6 @@ let toastTimer = null;
 // Elements
 const canvas = document.getElementById("canvas");
 const toastEl = document.getElementById("toast");
-const portraitHint = document.getElementById("portraitHint");
 const menuPill = document.getElementById("menuPill");
 const pillDot = document.getElementById("pillDot");
 const pillText = document.getElementById("pillText");
@@ -677,14 +572,12 @@ const drawerDot = document.getElementById("drawerDot");
 const drawerStatus = document.getElementById("drawerStatus");
 const slotSel = document.getElementById("slotSel");
 const glyphSel = document.getElementById("glyphSel");
+const modeSel = document.getElementById("modeSel");
 const presetSel = document.getElementById("presetSel");
-const nintSwapRow = document.getElementById("nintSwapRow");
-const nintSwapBtn = document.getElementById("nintSwapBtn");
-const reconnectBtn = document.getElementById("reconnectBtn");
 const wakeBtn = document.getElementById("wakeBtn");
 
-const editBar = document.getElementById("editBar");
-const addMenuBtn = document.getElementById("addMenuBtn");
+const editCornerL = document.getElementById("editCornerL");
+const editCornerR = document.getElementById("editCornerR");
 const addMenu = document.getElementById("addMenu");
 const delPcBtn = document.getElementById("delPcBtn");
 const inspector = document.getElementById("inspector");
@@ -692,10 +585,6 @@ const inspTitle = document.getElementById("inspTitle");
 const inspLabel = document.getElementById("inspLabel");
 const inspBind = document.getElementById("inspBind");
 const inspShape = document.getElementById("inspShape");
-const inspSizeRow = document.getElementById("inspSizeRow");
-const inspS = document.getElementById("inspS");
-const inspSVal = document.getElementById("inspSVal");
-const inspWHRows = document.getElementById("inspWHRows");
 const inspW = document.getElementById("inspW");
 const inspWVal = document.getElementById("inspWVal");
 const inspH = document.getElementById("inspH");
@@ -713,21 +602,7 @@ function setStatus(connected, shortTxt, fullTxt) {
   drawerDot.classList.toggle("ok", connected);
   pillText.textContent = shortTxt;
   drawerStatus.textContent = fullTxt || shortTxt;
-  reconnectBtn.style.display = manualDisconnect ? "block" : "none";
 }
-
-function syncSwapUI() {
-  nintSwapRow.style.display = glyphStyle === "nintendo" ? "block" : "none";
-  nintSwapBtn.textContent = `Steam A↔B / X↔Y Swap: ${swapNintendoPC ? "ON" : "OFF"}`;
-  nintSwapBtn.classList.toggle("toggle-on", swapNintendoPC);
-}
-nintSwapBtn.onclick = () => {
-  swapNintendoPC = !swapNintendoPC;
-  localStorage.setItem("padbridge_swap_nint", swapNintendoPC ? "1" : "0");
-  syncSwapUI();
-  showToast(swapNintendoPC ? "Steam A↔B swap ON" : "Switch layout restored");
-};
-syncSwapUI();
 
 function getAutoLabel(c) {
   if (c.kind === "stick") return c.bind === "r" ? "R" : "L";
@@ -739,17 +614,24 @@ function getAutoLabel(c) {
 function getEditSubLabel(c) {
   if (c.kind === "stick") {
     const side = c.bind === "r" ? "R-Stick" : "L-Stick";
-    return isFloatingStick(c) ? `Float ${side}` : "";
+    return isFloatingStick(c) ? `Float ${side}` : side;
   }
-  if (c.kind === "dpad") return "";
-  const hasCustom = Boolean(c.label && c.label.trim());
-  if (!hasCustom && !c.latch) return "";
+  if (c.kind === "dpad") return "D-Pad";
   const info = (GLYPH_CATALOG[glyphStyle] || GLYPH_CATALOG.nintendo)[c.bind];
   return (info ? info.short : c.bind) + (c.latch ? " · Hold" : "");
 }
 
 function getDisplayLabel(c) {
   return (c.label && c.label.trim()) ? c.label : getAutoLabel(c);
+}
+
+function getCurrentPresetLabel() {
+  if (currentPresetKey.startsWith("pc:")) return currentPresetKey.slice(3);
+  if (currentPresetKey.startsWith("builtin:")) {
+    const b = BUILTIN_PRESETS[currentPresetKey.slice(8)];
+    return b ? b.label : "Layout";
+  }
+  return "Custom Layout";
 }
 
 function showToast(msg) {
@@ -762,7 +644,7 @@ function showToast(msg) {
 // Wake Lock
 async function syncWakeLock() {
   wakeBtn.textContent = `Awake: ${wakeEnabled ? "ON" : "OFF"}`;
-  wakeBtn.classList.toggle("toggle-on", wakeEnabled);
+  wakeBtn.classList.toggle("primary", wakeEnabled);
   if (!("wakeLock" in navigator)) return;
   if (!wakeEnabled) {
     if (wakeLock) { try { await wakeLock.release(); } catch {} wakeLock = null; }
@@ -860,7 +742,7 @@ function loadPresetByKey(key) {
 function applyRoomLayout(m) {
   if (m.initial && (!m.pushed || loadedFromHash)) return;
   if (editMode) {
-    showToast(`Host switched to "${m.label}"`);
+    showToast(`Room switched to "${m.label}"`);
     return;
   }
   releaseAllInputs();
@@ -868,7 +750,6 @@ function applyRoomLayout(m) {
     glyphStyle = m.glyphs;
     glyphSel.value = glyphStyle;
     localStorage.setItem("padbridge_glyphs", glyphStyle);
-    syncSwapUI();
   }
   if (m.key === "local:custom" && Array.isArray(m.controls)) {
     controls = clone(m.controls);
@@ -889,7 +770,6 @@ function applyRoomLayout(m) {
   if (hash.get("g") && GLYPH_CATALOG[hash.get("g")]) {
     glyphStyle = hash.get("g");
     glyphSel.value = glyphStyle;
-    syncSwapUI();
   }
   if (hash.get("p")) loadedFromHash = true;
   if (hash.get("l")) {
@@ -916,21 +796,14 @@ function applyRoomLayout(m) {
 })();
 
 // Input State & Networking
-function mapOutBind(bind) {
-  if (glyphStyle === "nintendo" && swapNintendoPC && NINT_SWAP_MAP[bind]) {
-    return NINT_SWAP_MAP[bind];
-  }
-  return bind;
-}
-
 function getHeldButtons() {
   const set = new Set();
   for (const id of latchedIds) {
     const c = controls.find(x => x.id === id);
-    if (c && c.kind === "btn") set.add(mapOutBind(c.bind));
+    if (c && c.kind === "btn") set.add(c.bind);
   }
   for (const p of activePointers.values()) {
-    if (p.kind === "btn" && p.bind) set.add(mapOutBind(p.bind));
+    if (p.kind === "btn" && p.bind) set.add(p.bind);
     else if (p.kind === "dpad") p.dirs.forEach(d => set.add(d));
   }
   return [...set];
@@ -995,7 +868,7 @@ function closeSocketCleanly() {
 }
 
 function connect() {
-  if (document.hidden || manualDisconnect) return;
+  if (document.hidden) return;
   closeSocketCleanly();
 
   const hash = new URLSearchParams(location.hash.slice(1));
@@ -1011,6 +884,7 @@ function connect() {
     sock.send(JSON.stringify({
       t: "hello",
       cid: clientId,
+      mode: modeSel.value,
       slot: reqSlot,
       name: navigator.platform || "Phone"
     }));
@@ -1019,12 +893,13 @@ function connect() {
     if (ws !== sock) return;
     const m = JSON.parse(ev.data);
     if (m.t === "assigned") {
-      manualDisconnect = false;
       if (m.max_players && m.max_players !== maxPlayers) {
         maxPlayers = m.max_players;
         populateSlots(maxPlayers);
       }
-      setStatus(true, `P${m.slot + 1}`, `Player ${m.slot + 1} · Connected`);
+      const shortLbl = `P${m.slot + 1}`;
+      const fullLbl = `P${m.slot + 1} · ${m.mode.toUpperCase()}` + (m.fallback ? " (4P XInput full)" : "");
+      setStatus(true, shortLbl, fullLbl);
     } else if (m.t === "presets") {
       pcPresets = m.presets || {};
       const hash = new URLSearchParams(location.hash.slice(1));
@@ -1037,11 +912,6 @@ function connect() {
       }
     } else if (m.t === "room_layout") {
       applyRoomLayout(m);
-    } else if (m.t === "kicked") {
-      manualDisconnect = true;
-      releaseAllInputs();
-      setStatus(false, "Disconnected", m.msg || "Disconnected by host");
-      showToast(m.msg || "Disconnected by host");
     } else if (m.t === "err") {
       setStatus(false, "Full", m.msg);
     }
@@ -1049,7 +919,6 @@ function connect() {
   sock.onclose = () => {
     if (ws !== sock) return;
     ws = null;
-    if (manualDisconnect) return;
     setStatus(false, "Offline", "Reconnecting…");
     if (!document.hidden) {
       reconnectTimer = setTimeout(connect, 1000);
@@ -1057,95 +926,28 @@ function connect() {
   };
 }
 
-reconnectBtn.onclick = () => {
-  manualDisconnect = false;
-  setStatus(false, "Connecting", "Connecting…");
-  connect();
-  menuModal.classList.remove("visible");
-};
-
-// Orientation & Post-Animation Resize Stability
-function updatePortraitHint(w, h) {
-  const isPortrait = h > w * 1.08;
-  if (!isPortrait) {
-    portraitDismissed = false;
-    portraitHint.classList.remove("visible");
-  } else {
-    portraitHint.classList.toggle("visible", !portraitDismissed && !editMode);
-  }
-}
-
-document.getElementById("dismissPortraitBtn").onclick = () => {
-  portraitDismissed = true;
-  portraitHint.classList.remove("visible");
-};
-
-function syncCanvasSize(force = false) {
-  const r = canvas.getBoundingClientRect();
-  const w = Math.round(r.width);
-  const h = Math.round(r.height);
-  if (!w || !h) return;
-  updatePortraitHint(w, h);
-  if (force || w !== lastCanvasW || h !== lastCanvasH) {
-    lastCanvasW = w;
-    lastCanvasH = h;
-    renderControls();
-  }
-}
-
-function scheduleRelayout() {
-  syncCanvasSize(false);
-  setTimeout(() => syncCanvasSize(false), 140);
-  setTimeout(() => syncCanvasSize(false), 380);
-}
-
-if (window.ResizeObserver) {
-  new ResizeObserver(() => scheduleRelayout()).observe(canvas);
-}
-window.addEventListener("resize", scheduleRelayout);
-window.addEventListener("orientationchange", scheduleRelayout);
-if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleRelayout);
-
 // Rendering & Touch Engine
 function renderControls() {
   canvas.innerHTML = "";
   canvas.classList.toggle("edit-grid", editMode);
-  const rect = canvas.getBoundingClientRect();
-  if (rect.width > 0 && rect.height > 0) {
-    lastCanvasW = Math.round(rect.width);
-    lastCanvasH = Math.round(rect.height);
-  }
 
   for (const c of controls) {
     const floating = isFloatingStick(c);
     const shapeCls = c.kind === "stick" && !floating ? "circle" : (c.shape || "circle");
-    const box = getControlBox(c, rect.width, rect.height);
-
     const el = document.createElement("div");
     el.dataset.id = c.id;
     el.className = `ctrl kind-${c.kind} shape-${shapeCls}` + (floating ? " stick-float" : "");
     if (editMode) el.classList.add("editing");
     if (editMode && c.id === selectedId) el.classList.add("selected");
-    el.style.left = box.leftPct + "%";
-    el.style.top = box.topPct + "%";
-    if (box.isRound) {
-      el.style.width = box.wPx + "px";
-      el.style.height = box.hPx + "px";
-    } else {
-      el.style.width = box.wPct + "%";
-      el.style.height = box.hPct + "%";
-    }
-    el.style.setProperty("--accent", resolveColor(c));
-
-    const minDim = Math.min(box.wPx, box.hPx);
+    el.style.left = c.x + "%";
+    el.style.top = c.y + "%";
+    el.style.width = c.w + "%";
+    el.style.height = c.h + "%";
+    el.style.setProperty("--accent", COLORS[c.color ?? 0]);
 
     if (c.kind === "btn") {
-      const lbl = getDisplayLabel(c);
-      const scale = lbl.length <= 2 ? 0.36 : (lbl.length <= 4 ? 0.25 : 0.18);
-      el.style.fontSize = Math.max(11, Math.min(34, Math.round(minDim * scale))) + "px";
-
       const main = document.createElement("span");
-      main.textContent = lbl;
+      main.textContent = getDisplayLabel(c);
       el.appendChild(main);
       if (c.latch) {
         const badge = document.createElement("span");
@@ -1153,21 +955,16 @@ function renderControls() {
         badge.textContent = "HOLD";
         el.appendChild(badge);
       }
-      const subTxt = getEditSubLabel(c);
-      if (subTxt) {
-        const sub = document.createElement("span");
-        sub.className = "edit-sub";
-        sub.textContent = subTxt;
-        el.appendChild(sub);
-      }
+      const sub = document.createElement("span");
+      sub.className = "edit-sub";
+      sub.textContent = getEditSubLabel(c);
+      el.appendChild(sub);
     } else if (c.kind === "stick") {
-      const knobFs = Math.max(11, Math.min(28, Math.round((box.isRound ? box.wPx : 108) * 0.16)));
       if (floating) {
         const base = document.createElement("div");
         base.className = "float-base";
         const knob = document.createElement("div");
         knob.className = "stick-knob";
-        knob.style.fontSize = knobFs + "px";
         knob.textContent = getDisplayLabel(c);
         base.appendChild(knob);
         const sub = document.createElement("span");
@@ -1179,12 +976,10 @@ function renderControls() {
         ring.className = "stick-ring";
         const knob = document.createElement("div");
         knob.className = "stick-knob";
-        knob.style.fontSize = knobFs + "px";
         knob.textContent = getDisplayLabel(c);
         el.append(ring, knob);
       }
     } else if (c.kind === "dpad") {
-      el.style.fontSize = Math.max(10, Math.min(24, Math.round(minDim * 0.13))) + "px";
       el.innerHTML = `
         <div class="dpad-arm dpad-u" data-d="up">▲</div>
         <div class="dpad-arm dpad-d" data-d="down">▼</div>
@@ -1219,14 +1014,11 @@ function attachPointerHandlers(c, el, rz) {
       el.classList.add("selected");
       refreshInspector();
       const rect = canvas.getBoundingClientRect();
-      const box = getControlBox(c, rect.width, rect.height);
       editDrag = {
         mode: e.target === rz ? "resize" : "move",
         pid: e.pointerId,
         sx: e.clientX, sy: e.clientY,
-        ox: box.leftPct, oy: box.topPct,
-        ow: box.wPct, oh: box.hPct,
-        os: box.s, isRound: box.isRound, rect
+        ox: c.x, oy: c.y, ow: c.w, oh: c.h, rect
       };
       return;
     }
@@ -1241,20 +1033,17 @@ function attachPointerHandlers(c, el, rz) {
         scheduleSend(true);
         return;
       }
+      // Do NOT capture on momentary buttons so fingers can roll cleanly to neighboring buttons
       activePointers.set(e.pointerId, { kind: "btn", ctrlId: c.id, bind: c.bind });
       updateButtonVisuals();
       scheduleSend(true);
     } else if (c.kind === "stick") {
-      // Lock each stick to one active finger so stray touches cannot reset steering
-      for (const existing of activePointers.values()) {
-        if (existing.kind === "stick" && existing.ctrlId === c.id) return;
-      }
       el.setPointerCapture(e.pointerId);
       const rect = el.getBoundingClientRect();
       const floating = isFloatingStick(c);
       const base = floating ? el.querySelector(".float-base") : null;
       const p = {
-        kind: "stick", ctrlId: c.id, axis: c.bind, el, rect, floating, base,
+        kind: "stick", axis: c.bind, el, rect, floating, base,
         knob: el.querySelector(".stick-knob"),
         originX: floating ? e.clientX : rect.left + rect.width / 2,
         originY: floating ? e.clientY : rect.top + rect.height / 2
@@ -1279,41 +1068,18 @@ function attachPointerHandlers(c, el, rz) {
   el.addEventListener("pointermove", e => {
     if (editMode && editDrag && editDrag.pid === e.pointerId) {
       isDirty = true;
-      const snap = v => snapToGrid ? Math.round(v / 2) * 2 : Math.round(v * 10) / 10;
       const dxPct = ((e.clientX - editDrag.sx) / editDrag.rect.width) * 100;
       const dyPct = ((e.clientY - editDrag.sy) / editDrag.rect.height) * 100;
-
+      const snap = v => snapToGrid ? Math.round(v / 2) * 2 : Math.round(v * 10) / 10;
       if (editDrag.mode === "move") {
-        c.x = Math.max(0, Math.min(100 - editDrag.ow, snap(editDrag.ox + dxPct)));
-        c.y = Math.max(0, Math.min(100 - editDrag.oh, snap(editDrag.oy + dyPct)));
-        c.w = editDrag.ow;
-        c.h = editDrag.oh;
-        el.style.left = c.x + "%";
-        el.style.top = c.y + "%";
+        c.x = Math.max(0, Math.min(100 - c.w, snap(editDrag.ox + dxPct)));
+        c.y = Math.max(0, Math.min(100 - c.h, snap(editDrag.oy + dyPct)));
+        el.style.left = c.x + "%"; el.style.top = c.y + "%";
         dockInspectorFor(c);
-      } else if (editDrag.isRound) {
-        const minSide = Math.min(editDrag.rect.width, editDrag.rect.height);
-        const deltaPx = Math.max(e.clientX - editDrag.sx, e.clientY - editDrag.sy);
-        const nextS = Math.max(10, Math.min(100, snap(editDrag.os + (deltaPx / minSide) * 100)));
-        c.s = nextS;
-        const px = Math.max(34, (nextS / 100) * minSide);
-        const wPct = (px / editDrag.rect.width) * 100;
-        const hPct = (px / editDrag.rect.height) * 100;
-        c.x = Math.max(0, Math.min(100 - wPct, editDrag.ox));
-        c.y = Math.max(0, Math.min(100 - hPct, editDrag.oy));
-        c.w = wPct;
-        c.h = hPct;
-        el.style.width = px + "px";
-        el.style.height = px + "px";
-        el.style.left = c.x + "%";
-        el.style.top = c.y + "%";
-        inspS.value = Math.round(nextS);
-        inspSVal.textContent = Math.round(nextS) + "%";
       } else {
         c.w = Math.max(6, Math.min(100 - c.x, snap(editDrag.ow + dxPct)));
         c.h = Math.max(8, Math.min(100 - c.y, snap(editDrag.oh + dyPct)));
-        el.style.width = c.w + "%";
-        el.style.height = c.h + "%";
+        el.style.width = c.w + "%"; el.style.height = c.h + "%";
         inspW.value = Math.round(c.w); inspWVal.textContent = Math.round(c.w) + "%";
         inspH.value = Math.round(c.h); inspHVal.textContent = Math.round(c.h) + "%";
       }
@@ -1332,9 +1098,7 @@ function attachPointerHandlers(c, el, rz) {
 
   const endEditOrCaptured = e => {
     if (editDrag && editDrag.pid === e.pointerId) {
-      const wasResize = editDrag.mode === "resize";
       editDrag = null;
-      if (wasResize) renderControls();
       return;
     }
     const p = activePointers.get(e.pointerId);
@@ -1360,21 +1124,21 @@ function attachPointerHandlers(c, el, rz) {
   el.addEventListener("pointercancel", endEditOrCaptured);
 }
 
-// Thumb-rolling across momentary buttons without dropping held buttons on slight edge drift
+// Global handlers for smooth thumb-rolling across momentary buttons
 window.addEventListener("pointermove", e => {
   if (editMode) return;
   const p = activePointers.get(e.pointerId);
   if (!p || p.kind !== "btn") return;
 
   const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".ctrl.kind-btn");
-  if (!target) return;
-  const nextCtrl = controls.find(x => x.id === target.dataset.id);
-  if (!nextCtrl || nextCtrl.latch) return;
+  const nextCtrl = target ? controls.find(x => x.id === target.dataset.id) : null;
+  const nextId = (nextCtrl && !nextCtrl.latch) ? nextCtrl.id : null;
+  const nextBind = (nextCtrl && !nextCtrl.latch) ? nextCtrl.bind : null;
 
-  if (p.ctrlId !== nextCtrl.id) {
-    p.ctrlId = nextCtrl.id;
-    p.bind = nextCtrl.bind;
-    if (navigator.vibrate) navigator.vibrate(8);
+  if (p.ctrlId !== nextId) {
+    p.ctrlId = nextId;
+    p.bind = nextBind;
+    if (nextId && navigator.vibrate) navigator.vibrate(8);
     updateButtonVisuals();
     scheduleSend(true);
   }
@@ -1401,22 +1165,11 @@ function updateStick(p, px, py) {
     dx = (dx / dist) * maxR;
     dy = (dy / dist) * maxR;
   }
+  const nx = dx / maxR;
+  const ny = -(dy / maxR);
+  axes[p.axis + "x"] = Math.abs(nx) < 0.06 ? 0 : nx;
+  axes[p.axis + "y"] = Math.abs(ny) < 0.06 ? 0 : ny;
   p.knob.style.transform = `translate(${dx}px, ${dy}px)`;
-
-  // Radial deadzone + slight outer-ring boost for full diagonal speed
-  const rawMag = Math.min(1, dist / maxR);
-  const deadzone = 0.08;
-  if (rawMag < deadzone) {
-    axes[p.axis + "x"] = 0;
-    axes[p.axis + "y"] = 0;
-    return;
-  }
-  const scaled = (rawMag - deadzone) / (1 - deadzone);
-  const ux = dx / (dist || 1);
-  const uy = -dy / (dist || 1);
-  const boost = 1.12;
-  axes[p.axis + "x"] = Math.max(-1, Math.min(1, ux * scaled * boost));
-  axes[p.axis + "y"] = Math.max(-1, Math.min(1, uy * scaled * boost));
 }
 
 function updateDpad(p, px, py) {
@@ -1443,9 +1196,7 @@ function updateDpad(p, px, py) {
 
 // Smart Opposite-Side Inspector
 function dockInspectorFor(c) {
-  const rect = canvas.getBoundingClientRect();
-  const box = getControlBox(c, rect.width, rect.height);
-  const centerX = box.leftPct + box.wPct / 2;
+  const centerX = c.x + c.w / 2;
   inspector.classList.toggle("dock-right", centerX < 50);
   inspector.classList.toggle("dock-left", centerX >= 50);
 }
@@ -1456,8 +1207,6 @@ function refreshInspector() {
     inspector.classList.remove("visible");
     return;
   }
-  const rect = canvas.getBoundingClientRect();
-  const box = getControlBox(c, rect.width, rect.height);
   dockInspectorFor(c);
   inspector.classList.add("visible");
   inspTitle.textContent = c.kind === "btn" ? "Edit Button" : c.kind === "stick" ? "Edit Stick" : "Edit D-Pad";
@@ -1465,17 +1214,10 @@ function refreshInspector() {
   if (document.activeElement !== inspLabel) inspLabel.value = c.label || "";
   inspLabel.placeholder = `Auto (${getAutoLabel(c)})`;
 
-  if (box.isRound) {
-    inspSizeRow.style.display = "flex";
-    inspWHRows.style.display = "none";
-    inspS.value = Math.round(box.s);
-    inspSVal.textContent = Math.round(box.s) + "%";
-  } else {
-    inspSizeRow.style.display = "none";
-    inspWHRows.style.display = "flex";
-    inspW.value = Math.round(c.w); inspWVal.textContent = Math.round(c.w) + "%";
-    inspH.value = Math.round(c.h); inspHVal.textContent = Math.round(c.h) + "%";
-  }
+  inspW.value = Math.round(c.w);
+  inspWVal.textContent = Math.round(c.w) + "%";
+  inspH.value = Math.round(c.h);
+  inspHVal.textContent = Math.round(c.h) + "%";
 
   if (c.kind === "btn") {
     inspShape.style.display = "block";
@@ -1483,7 +1225,7 @@ function refreshInspector() {
     inspShape.value = c.shape || "circle";
     inspLatchRow.style.display = "flex";
     inspLatch.textContent = `Tap-to-Hold: ${c.latch ? "ON" : "OFF"}`;
-    inspLatch.classList.toggle("toggle-on", Boolean(c.latch));
+    inspLatch.classList.toggle("primary", Boolean(c.latch));
   } else if (c.kind === "stick") {
     inspShape.style.display = "block";
     inspShape.innerHTML = STICK_SHAPE_OPTIONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
@@ -1501,9 +1243,7 @@ function refreshInspector() {
   inspBind.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   inspBind.value = c.bind;
 
-  const isAutoCol = (c.color === -1 || c.color === null || c.color === undefined);
-  const autoHtml = `<button class="swatch auto-swatch ${isAutoCol ? "picked" : ""}" data-idx="-1" title="Auto Console Color"></button>`;
-  inspColors.innerHTML = autoHtml + COLORS.map((col, idx) =>
+  inspColors.innerHTML = COLORS.map((col, idx) =>
     `<button class="swatch ${c.color === idx ? "picked" : ""}" style="background:${col}" data-idx="${idx}"></button>`
   ).join("");
   inspColors.querySelectorAll(".swatch").forEach(btn => {
@@ -1525,62 +1265,11 @@ inspBind.onchange = () => {
 };
 inspShape.onchange = () => {
   const c = controls.find(x => x.id === selectedId);
-  if (!c) return;
-  const rect = canvas.getBoundingClientRect();
-  const prevBox = getControlBox(c, rect.width, rect.height);
-  c.shape = inspShape.value;
-  if (isRoundControl(c)) {
-    const minSide = Math.min(rect.width, rect.height);
-    c.s = Math.max(10, Math.min(100, Math.round((Math.min(prevBox.wPx, prevBox.hPx) / minSide) * 100)));
-  } else {
-    c.x = Math.round(prevBox.leftPct);
-    c.y = Math.round(prevBox.topPct);
-    c.w = Math.max(6, Math.min(100 - c.x, Math.round(prevBox.wPct)));
-    c.h = Math.max(8, Math.min(100 - c.y, Math.round(prevBox.hPct)));
-    delete c.s;
-  }
-  isDirty = true;
-  renderControls();
+  if (c) { c.shape = inspShape.value; isDirty = true; renderControls(); }
 };
 inspLatch.onclick = () => {
   const c = controls.find(x => x.id === selectedId);
   if (c) { c.latch = !c.latch; isDirty = true; renderControls(); }
-};
-inspS.oninput = () => {
-  const c = controls.find(x => x.id === selectedId);
-  if (!c) return;
-  const rect = canvas.getBoundingClientRect();
-  const prevBox = getControlBox(c, rect.width, rect.height);
-  const cx = prevBox.leftPct + prevBox.wPct / 2;
-  const cy = prevBox.topPct + prevBox.hPct / 2;
-
-  c.s = parseInt(inspS.value, 10);
-  const minSide = Math.min(rect.width, rect.height);
-  const px = Math.max(34, (c.s / 100) * minSide);
-  const wPct = (px / rect.width) * 100;
-  const hPct = (px / rect.height) * 100;
-  c.x = Math.max(0, Math.min(100 - wPct, cx - wPct / 2));
-  c.y = Math.max(0, Math.min(100 - hPct, cy - hPct / 2));
-  c.w = wPct;
-  c.h = hPct;
-  isDirty = true;
-  inspSVal.textContent = c.s + "%";
-  const el = canvas.querySelector(`.ctrl[data-id="${c.id}"]`);
-  if (el) {
-    el.style.width = px + "px";
-    el.style.height = px + "px";
-    el.style.left = c.x + "%";
-    el.style.top = c.y + "%";
-    const knob = el.querySelector(".stick-knob");
-    if (knob) knob.style.fontSize = Math.max(11, Math.min(28, Math.round(px * 0.16))) + "px";
-    else if (c.kind === "btn") {
-      const lbl = getDisplayLabel(c);
-      const scale = lbl.length <= 2 ? 0.36 : (lbl.length <= 4 ? 0.25 : 0.18);
-      el.style.fontSize = Math.max(11, Math.min(34, Math.round(px * scale))) + "px";
-    } else if (c.kind === "dpad") {
-      el.style.fontSize = Math.max(10, Math.min(24, Math.round(px * 0.13))) + "px";
-    }
-  }
 };
 inspW.oninput = () => {
   const c = controls.find(x => x.id === selectedId);
@@ -1607,8 +1296,8 @@ document.getElementById("inspDup").onclick = () => {
   if (!c) return;
   const copy = {
     ...c, id: "c_" + Date.now(),
-    x: Math.min(88, c.x + 4),
-    y: Math.min(82, c.y + 4)
+    x: Math.min(100 - c.w, c.x + 4),
+    y: Math.min(100 - c.h, c.y + 4)
   };
   controls.push(copy);
   selectedId = copy.id;
@@ -1622,27 +1311,25 @@ document.getElementById("inspDel").onclick = () => {
   renderControls();
 };
 
-// Edit Mode Centered Bar Controls
-addMenuBtn.onclick = e => {
+// Edit Mode Corner Controls
+document.getElementById("addMenuBtn").onclick = e => {
   e.stopPropagation();
-  const r = addMenuBtn.getBoundingClientRect();
-  addMenu.style.left = Math.max(8, Math.min(window.innerWidth - 144, r.left)) + "px";
   addMenu.classList.toggle("visible");
 };
 document.getElementById("addBtn").onclick = () => {
-  const item = { id: "b_" + Date.now(), kind: "btn", bind: "b", label: "", x: 45, y: 40, w: 10, h: 20, s: 20, shape: "circle", color: -1, latch: false };
+  const item = { id: "b_" + Date.now(), kind: "btn", bind: "b", label: "", x: 44, y: 40, w: 12, h: 18, shape: "circle", color: 1, latch: false };
   controls.push(item); selectedId = item.id; isDirty = true;
   addMenu.classList.remove("visible");
   renderControls();
 };
 document.getElementById("addStick").onclick = () => {
-  const item = { id: "s_" + Date.now(), kind: "stick", bind: "l", label: "", x: 39, y: 29, w: 22, h: 42, s: 42, shape: "circle", color: 0 };
+  const item = { id: "s_" + Date.now(), kind: "stick", bind: "l", label: "", x: 38, y: 34, w: 22, h: 40, shape: "circle", color: 0 };
   controls.push(item); selectedId = item.id; isDirty = true;
   addMenu.classList.remove("visible");
   renderControls();
 };
 document.getElementById("addDpad").onclick = () => {
-  const item = { id: "d_" + Date.now(), kind: "dpad", bind: "dpad", label: "", x: 41, y: 32, w: 18, h: 36, s: 36, shape: "rect", color: 5 };
+  const item = { id: "d_" + Date.now(), kind: "dpad", bind: "dpad", label: "", x: 40, y: 36, w: 18, h: 36, shape: "rect", color: 5 };
   controls.push(item); selectedId = item.id; isDirty = true;
   addMenu.classList.remove("visible");
   renderControls();
@@ -1658,7 +1345,7 @@ document.getElementById("clearAllBtn").onclick = () => {
 
 document.getElementById("flipEditBtn").onclick = () => {
   editBarPos = editBarPos === "top" ? "bottom" : "top";
-  [editBar, addMenu].forEach(el => {
+  [editCornerL, editCornerR, addMenu].forEach(el => {
     el.classList.toggle("top", editBarPos === "top");
     el.classList.toggle("bottom", editBarPos === "bottom");
   });
@@ -1718,9 +1405,10 @@ function setEditMode(on) {
   else selectedId = null;
 
   menuPill.classList.toggle("hidden", on);
-  editBar.classList.toggle("visible", on);
+  editCornerL.classList.toggle("visible", on);
+  editCornerR.classList.toggle("visible", on);
   updateDeleteBtnVisibility();
-  syncCanvasSize(true);
+  renderControls();
 }
 
 document.getElementById("editBtn").onclick = () => setEditMode(true);
@@ -1737,7 +1425,7 @@ canvas.addEventListener("pointerdown", () => {
   }
 });
 
-// Play Mode Essentials Menu
+// Play Mode Menu Drawer
 menuPill.onclick = () => menuModal.classList.add("visible");
 document.getElementById("closeMenuBtn").onclick = () => menuModal.classList.remove("visible");
 menuModal.onclick = e => { if (e.target === menuModal) menuModal.classList.remove("visible"); };
@@ -1745,21 +1433,44 @@ menuModal.onclick = e => { if (e.target === menuModal) menuModal.classList.remov
 glyphSel.onchange = () => {
   glyphStyle = glyphSel.value;
   localStorage.setItem("padbridge_glyphs", glyphStyle);
-  syncSwapUI();
   renderControls();
 };
 presetSel.onchange = () => loadPresetByKey(presetSel.value);
 
-slotSel.onchange = () => {
+function reconnectWithSelection() {
   releaseAllInputs();
   if (ws && ws.readyState === 1) {
     const reqSlot = slotSel.value === "auto" ? null : parseInt(slotSel.value, 10);
     ws.send(JSON.stringify({
       t: "hello",
       cid: clientId,
+      mode: modeSel.value,
       slot: reqSlot,
       name: navigator.platform || "Phone"
     }));
+  }
+}
+slotSel.onchange = reconnectWithSelection;
+modeSel.onchange = reconnectWithSelection;
+
+document.getElementById("pushAllBtn").onclick = async () => {
+  const sendCustom = isDirty || currentPresetKey === "local:custom";
+  const body = {
+    key: sendCustom ? "local:custom" : currentPresetKey,
+    glyphs: glyphStyle,
+    label: sendCustom ? "Custom Layout" : getCurrentPresetLabel(),
+    controls: sendCustom ? controls : null
+  };
+  try {
+    const res = await fetch("/api/room-layout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (res.ok) menuModal.classList.remove("visible");
+    else showToast("Push failed");
+  } catch {
+    showToast("Could not reach PC server");
   }
 };
 
@@ -1775,6 +1486,7 @@ document.getElementById("qrBtn").onclick = () => {
     shareUrl = `${location.origin}${location.pathname}#l=${encoded}&g=${glyphStyle}`;
   }
   document.getElementById("qrImg").src = `/qr?data=${encodeURIComponent(shareUrl)}`;
+  document.getElementById("qrUrlText").textContent = shareUrl;
   document.getElementById("qrModal").classList.add("visible");
 };
 document.getElementById("closeQrBtn").onclick = () => document.getElementById("qrModal").classList.remove("visible");
@@ -1783,7 +1495,7 @@ document.getElementById("copyLinkBtn").onclick = async () => {
   try { await navigator.clipboard.writeText(shareUrl); showToast("Link copied"); } catch {}
 };
 
-// Cleanly release inputs & disconnect when backgrounding/closing Safari
+// Cleanly release inputs & disconnect when backgrounding/closing Safari so ghost slots never linger
 window.addEventListener("blur", releaseAllInputs);
 window.addEventListener("pagehide", () => { releaseAllInputs(); closeSocketCleanly(); });
 document.addEventListener("visibilitychange", () => {
@@ -1792,12 +1504,11 @@ document.addEventListener("visibilitychange", () => {
     closeSocketCleanly();
   } else {
     syncWakeLock();
-    if (!manualDisconnect) connect();
-    scheduleRelayout();
+    connect();
   }
 });
 
-syncCanvasSize(true);
+renderControls();
 connect();
 </script>
 </body>

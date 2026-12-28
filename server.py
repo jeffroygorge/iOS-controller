@@ -1057,9 +1057,17 @@ def make_app(manager: SlotManager, pair_url: str, dsu_port: int = 26760):
         await broadcast({"t": "presets", "presets": load_pc_presets()})
         await notify_host_status()
 
+    def _read_index_with_ver():
+        raw = (BASE_DIR / "index.html").read_bytes()
+        ver = f"{zlib.crc32(raw) & 0xFFFFFFFF:08x}"
+        text = raw.decode("utf-8").replace("__PB_VER__", ver, 1)
+        return text, ver
+
     async def index(_request):
-        return web.FileResponse(
-            BASE_DIR / "index.html",
+        text, _ver = _read_index_with_ver()
+        return web.Response(
+            text=text,
+            content_type="text/html",
             headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
         )
 
@@ -1300,6 +1308,8 @@ def make_app(manager: SlotManager, pair_url: str, dsu_port: int = 26760):
         connected_ws.add(ws)
         assigned_slot = None
         try:
+            _, idx_ver = _read_index_with_ver()
+            await ws.send_json({"t": "ver", "v": idx_ver})
             await ws.send_json({"t": "presets", "presets": load_pc_presets()})
             await ws.send_json({"t": "room_layout", "initial": True, **room_state})
             async for msg in ws:

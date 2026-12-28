@@ -222,6 +222,24 @@
     top: 0; bottom: 0;
     left: env(safe-area-inset-bottom, 0px); right: env(safe-area-inset-top, 0px);
   }
+  body.sideways #menuPill,
+  body.sideways #gyroRecenterBtn { top: 8px; }
+  body.sideways #toast { top: 52px; }
+  body.sideways #editBar { max-width: 96%; }
+  body.sideways #editBar.top { top: 6px; }
+  body.sideways #editBar.bottom { bottom: 6px; }
+  body.sideways .edit-popover.top { top: 46px; }
+  body.sideways .edit-popover.bottom { bottom: 46px; }
+  body.sideways #menuCard { width: min(420px, 88%); max-height: 92%; }
+  body.sideways #qrCard { width: min(320px, 82%); max-height: 92%; }
+  body.sideways #qrImg { width: min(200px, 50vw); height: min(200px, 50vw); }
+  body.sideways #inspector { width: min(264px, 46%); max-height: 78%; }
+  body.sideways #inspector.dock-left { left: max(10px, env(safe-area-inset-top, 0px)); }
+  body.sideways #inspector.dock-right { right: max(10px, env(safe-area-inset-bottom, 0px)); }
+  body.sideways.sideways-ccw #inspector.dock-left { left: max(10px, env(safe-area-inset-bottom, 0px)); }
+  body.sideways.sideways-ccw #inspector.dock-right { right: max(10px, env(safe-area-inset-top, 0px)); }
+  body.sideways #trackpadOverlay { padding: 0 env(safe-area-inset-bottom, 0px) 0 env(safe-area-inset-top, 0px); }
+  body.sideways.sideways-ccw #trackpadOverlay { padding: 0 env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
   #canvas.edit-grid {
     background-image: linear-gradient(to right, rgba(88,166,255,.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(88,166,255,.14) 1px, transparent 1px);
     background-size: 2% 2%;
@@ -486,7 +504,10 @@
           <span id="drawerStatus">Connecting…</span>
         </div>
       </div>
-      <button id="closeMenuBtn" class="pill">Close</button>
+      <div style="display:flex;gap:6px;flex-shrink:0">
+        <button id="reloadBtn" class="pill" title="Reload latest PadBridge UI">↻</button>
+        <button id="closeMenuBtn" class="pill">Close</button>
+      </div>
     </div>
     <div class="menu-grid">
       <div class="field">
@@ -549,6 +570,10 @@
       <div style="display:flex;gap:7px">
         <button id="gyroEnableBtn" class="primary" style="flex:1">Enable Motion Sensors</button>
         <button id="gyroZeroBtn" style="flex:0 0 auto;display:none">Recenter</button>
+      </div>
+      <div style="display:flex;gap:7px">
+        <button id="gyroInvXBtn" style="flex:1">Invert X: OFF</button>
+        <button id="gyroInvYBtn" style="flex:1">Invert Y: OFF</button>
       </div>
       <div id="gyroNote" class="gyro-note"></div>
     </div>
@@ -646,6 +671,7 @@
 </div>
 
 <script>
+const PB_VER = "__PB_VER__";
 const SLOT_COLORS = ["#58a6ff","#f85149","#3fb950","#d29922","#bc8cff","#39d2c0","#f778ba","#f0883e"];
 const COLORS = ["#58a6ff","#3fb950","#f85149","#d29922","#bc8cff","#8b949e","#f778ba"];
 const THEME_BG_META = { midnight:"#0b0f14", oled:"#000000", classic:"#d4d8e0", gamecube:"#2c2368", glossy:"#0e1116", neon:"#06030f" };
@@ -940,6 +966,8 @@ const axes = { lx: 0, ly: 0, rx: 0, ry: 0 };
 const gyroAxes = { lx: 0, ly: 0, rx: 0, ry: 0 };
 let gyroMode = localStorage.getItem("padbridge_gyro_mode") || "off";
 let gyroSens = parseFloat(localStorage.getItem("padbridge_gyro_sens") || "1.4");
+let gyroInvX = localStorage.getItem("padbridge_gyro_inv_x") === "1";
+let gyroInvY = localStorage.getItem("padbridge_gyro_inv_y") === "1";
 let gyroPermGranted = false, gyroListening = false;
 let gyroBaseTilt = null, gyroLastTilt = 0, gyroAimX = 0, gyroAimY = 0;
 let lastSentMs = 0, sendTimer = null, toastTimer = null;
@@ -952,7 +980,7 @@ const menuPill = $("menuPill"), pillDot = $("pillDot"), pillText = $("pillText")
 const menuModal = $("menuModal"), drawerDot = $("drawerDot"), drawerStatus = $("drawerStatus");
 const slotSel = $("slotSel"), nameInput = $("nameInput"), glyphSel = $("glyphSel"), themeSel = $("themeSel"), presetSel = $("presetSel"), sidewaysSel = $("sidewaysSel");
 const nintSwapRow = $("nintSwapRow"), nintSwapBtn = $("nintSwapBtn"), disconnectBtn = $("disconnectBtn"), reconnectBtn = $("reconnectBtn"), wakeBtn = $("wakeBtn");
-const gyroBox = $("gyroBox"), gyroModeSel = $("gyroModeSel"), gyroSensEl = $("gyroSens"), gyroSensVal = $("gyroSensVal"), gyroEnableBtn = $("gyroEnableBtn"), gyroZeroBtn = $("gyroZeroBtn"), gyroNote = $("gyroNote"), gyroRecenterBtn = $("gyroRecenterBtn");
+const gyroBox = $("gyroBox"), gyroModeSel = $("gyroModeSel"), gyroSensEl = $("gyroSens"), gyroSensVal = $("gyroSensVal"), gyroEnableBtn = $("gyroEnableBtn"), gyroZeroBtn = $("gyroZeroBtn"), gyroInvXBtn = $("gyroInvXBtn"), gyroInvYBtn = $("gyroInvYBtn"), gyroNote = $("gyroNote"), gyroRecenterBtn = $("gyroRecenterBtn");
 const editBar = $("editBar"), addMenuBtn = $("addMenuBtn"), addMenu = $("addMenu");
 const undoBtn = $("undoBtn"), saveMenuBtn = $("saveMenuBtn"), saveMenu = $("saveMenu");
 const renamePresetBtn = $("renamePresetBtn"), delPresetBtn = $("delPresetBtn");
@@ -1286,6 +1314,13 @@ function connect() {
   sock.onmessage = ev => {
     if (ws !== sock) return;
     const m = JSON.parse(ev.data);
+    if (m.t === "ver" && m.v) {
+      if (PB_VER !== "__PB_VER__" && m.v !== PB_VER && sessionStorage.getItem("pb_reloaded_ver") !== m.v) {
+        sessionStorage.setItem("pb_reloaded_ver", m.v);
+        location.replace(location.pathname + "?v=" + encodeURIComponent(m.v) + location.hash);
+      }
+      return;
+    }
     if (m.t === "assigned") {
       manualDisconnect = false; assignedSlotNum = m.slot + 1; setSlotColor(m.slot);
       if (m.max_players && m.max_players !== maxPlayers) { maxPlayers = m.max_players; populateSlots(maxPlayers); }
@@ -1747,7 +1782,7 @@ inspSens.oninput = () => {
 inspShape.onchange = () => {
   const c = controls.find(x => x.id === selectedId); if (!c) return;
   pushUndo();
-  const rect = canvas.getBoundingClientRect(), prevBox = getControlBox(c, rect.width, rect.height);
+  const rect = { width: canvas.clientWidth, height: canvas.clientHeight }, prevBox = getControlBox(c, rect.width, rect.height);
   c.shape = inspShape.value;
   if (isRoundControl(c)) c.s = Math.max(10, Math.min(100, Math.round((Math.min(prevBox.wPx, prevBox.hPx) / Math.min(rect.width, rect.height)) * 100)));
   else { c.x = Math.round(prevBox.leftPct); c.y = Math.round(prevBox.topPct); c.w = Math.max(6, Math.min(100 - c.x, Math.round(prevBox.wPct))); c.h = Math.max(8, Math.min(100 - c.y, Math.round(prevBox.hPct))); delete c.s; }
@@ -1757,7 +1792,7 @@ inspLatch.onclick = () => { const c = controls.find(x => x.id === selectedId); i
 inspS.oninput = () => {
   const c = controls.find(x => x.id === selectedId); if (!c) return;
   if (sliderUndoArmed) { pushUndo(); sliderUndoArmed = false; }
-  const rect = canvas.getBoundingClientRect(), prevBox = getControlBox(c, rect.width, rect.height);
+  const rect = { width: canvas.clientWidth, height: canvas.clientHeight }, prevBox = getControlBox(c, rect.width, rect.height);
   const cx = prevBox.leftPct + prevBox.wPct / 2, cy = prevBox.topPct + prevBox.hPct / 2;
   c.s = parseInt(inspS.value, 10);
   const px = Math.max(34, (c.s / 100) * Math.min(rect.width, rect.height)), wPct = (px / rect.width) * 100, hPct = (px / rect.height) * 100;
@@ -1799,8 +1834,14 @@ function togglePopover(pop, anchorBtn) {
   const wasOpen = pop.classList.contains("visible");
   closePopovers();
   if (!wasOpen) {
-    const r = anchorBtn.getBoundingClientRect();
-    pop.style.left = Math.max(8, Math.min(window.innerWidth - 160, r.left)) + "px";
+    const stageW = $("stage").clientWidth || window.innerWidth;
+    let leftPos;
+    if (sidewaysMode !== "off") {
+      leftPos = editBar.offsetLeft - editBar.offsetWidth / 2 + anchorBtn.offsetLeft;
+    } else {
+      leftPos = anchorBtn.getBoundingClientRect().left;
+    }
+    pop.style.left = Math.max(8, Math.min(stageW - 160, leftPos)) + "px";
     pop.classList.add("visible");
   }
 }
@@ -1948,6 +1989,10 @@ document.addEventListener("gesturestart", e => { e.preventDefault(); });
 
 menuPill.onclick = () => menuModal.classList.add("visible");
 $("closeMenuBtn").onclick = () => menuModal.classList.remove("visible");
+$("reloadBtn").onclick = () => {
+  sessionStorage.removeItem("pb_reloaded_ver");
+  location.replace(location.pathname + "?v=" + Date.now() + location.hash);
+};
 menuModal.onclick = e => { if (e.target === menuModal) menuModal.classList.remove("visible"); };
 nameInput.onchange = () => {
   playerName = nameInput.value.trim().slice(0, 20); localStorage.setItem("padbridge_name", playerName);
@@ -2030,7 +2075,7 @@ function onDeviceOrientation(ev) {
   const dz = 3.0;
   let val = 0;
   if (Math.abs(delta) > dz) {
-    const sign = delta > 0 ? 1 : -1;
+    const sign = (delta > 0 ? 1 : -1) * (gyroInvX ? -1 : 1);
     val = sign * Math.min(1, ((Math.abs(delta) - dz) / (36 / gyroSens)));
   }
   if (Math.abs(val - gyroAxes.lx) > 0.008) {
@@ -2063,10 +2108,10 @@ function onDeviceMotion(ev) {
   }
   if (gyroMode !== "aim" && gyroMode !== "aim_lt") return;
   const ang = ((getScreenAngle() % 360) + 360) % 360;
-  // Map phone yaw/pitch rates to right stick X/Y in landscape
-  const a = rr.alpha || 0, b = rr.beta || 0;
-  let vx = (ang === 270 ? -b : b);
-  let vy = (ang === 270 ? -a : a);
+  // Map phone yaw (beta) and pitch (gamma) rates to right stick X/Y in landscape
+  const b = rr.beta || 0, g = rr.gamma || 0;
+  let vx = (ang === 270 ? b : -b) * (gyroInvX ? -1 : 1);
+  let vy = (ang === 270 ? -g : g) * (gyroInvY ? -1 : 1);
   const scale = 0.0085 * gyroSens;
   const tx = clampAxis(vx * scale);
   const ty = clampAxis(vy * scale);
@@ -2139,6 +2184,15 @@ gyroSensEl.oninput = () => {
   localStorage.setItem("padbridge_gyro_sens", String(gyroSens));
   gyroSensVal.textContent = gyroSens.toFixed(1) + "×";
 };
+function syncGyroInvertUI() {
+  gyroInvXBtn.textContent = `Invert X: ${gyroInvX ? "ON" : "OFF"}`;
+  gyroInvXBtn.classList.toggle("toggle-on", gyroInvX);
+  gyroInvYBtn.textContent = `Invert Y: ${gyroInvY ? "ON" : "OFF"}`;
+  gyroInvYBtn.classList.toggle("toggle-on", gyroInvY);
+}
+gyroInvXBtn.onclick = () => { gyroInvX = !gyroInvX; localStorage.setItem("padbridge_gyro_inv_x", gyroInvX ? "1" : "0"); syncGyroInvertUI(); };
+gyroInvYBtn.onclick = () => { gyroInvY = !gyroInvY; localStorage.setItem("padbridge_gyro_inv_y", gyroInvY ? "1" : "0"); syncGyroInvertUI(); };
+syncGyroInvertUI();
 syncGyroUI();
 
 applySideways(sidewaysMode);

@@ -465,11 +465,20 @@ class SlotManager:
 
         pad.update()
 
+        prev_b = entry["state"]["b"]
+        prev_a = entry["state"]["a"]
         st = {
             "b": sorted(buttons),
             "a": [round(lx, 3), round(ly, 3), round(rx, 3), round(ry, 3), round(lt, 3), round(rt, 3)],
         }
-        important = st["b"] != entry["state"]["b"]
+        # Always bypass preview throttle on button changes or when a stick/trigger snaps back to center (0)
+        axis_centered = (
+            (st["a"][0] == 0.0 and st["a"][1] == 0.0 and (prev_a[0] != 0.0 or prev_a[1] != 0.0))
+            or (st["a"][2] == 0.0 and st["a"][3] == 0.0 and (prev_a[2] != 0.0 or prev_a[3] != 0.0))
+            or (st["a"][4] == 0.0 and prev_a[4] != 0.0)
+            or (st["a"][5] == 0.0 and prev_a[5] != 0.0)
+        )
+        important = (st["b"] != prev_b) or axis_centered
         entry["state"] = st
         return st, important
 
@@ -538,9 +547,10 @@ HOST_HTML = r"""<!doctype html>
   button:hover { background:#30363d; }
   button.active { background:#1f6feb; border-color:#58a6ff; color:#fff; }
   button.del, button.danger { border-color:#f85149; color:#ff7b72; }
-  button.del { padding:5px 8px; }
+  button.del, button.ren { padding:5px 8px; }
+  button.ren { border-color:#388bfd; color:#79c0ff; }
   button.kick { border-color:#f85149; color:#ff7b72; padding:2px 7px; font-size:10px; }
-  .preset-item { display:inline-flex; align-items:center; gap:4px; }
+  .preset-item { display:inline-flex; align-items:center; gap:3px; }
   #msg { font-size:12px; color:#3fb950; min-height:16px; margin-top:8px; }
 </style></head><body>
 <div class="wrap">
@@ -616,8 +626,9 @@ function miniPadSvg(slot) {
     <rect class="mp-shape" data-btn="down" x="59" y="59" width="8" height="9" rx="2"/>
     <rect class="mp-shape" data-btn="left" x="50" y="51" width="9" height="8" rx="2"/>
     <rect class="mp-shape" data-btn="right" x="67" y="51" width="9" height="8" rx="2"/>
-    <rect class="mp-shape" data-btn="back" x="77" y="23" width="11" height="6" rx="3"/>
-    <rect class="mp-shape" data-btn="start" x="92" y="23" width="11" height="6" rx="3"/>
+    <rect class="mp-shape" data-btn="back" x="76" y="21" width="11" height="6" rx="3"/>
+    <rect class="mp-shape" data-btn="start" x="93" y="21" width="11" height="6" rx="3"/>
+    <circle class="mp-shape" data-btn="guide" cx="90" cy="36" r="4.5"/>
     <circle class="mp-ring" cx="114" cy="54" r="12"/>
     <circle class="mp-knob" data-stick="r" cx="114" cy="54" r="4.5"/>
     <circle class="mp-shape" data-btn="y" cx="148" cy="27" r="5.5"/>
@@ -726,6 +737,7 @@ function applyStatusPayload(data) {
     const cls = room.key === key ? 'active' : '';
     parts.push(`<span class="preset-item">
       <button class="push-btn ${cls}" data-key="${esc(key)}" data-label="${esc(name)}">★ ${esc(name)}</button>
+      <button class="ren" data-ren="${esc(name)}" title="Rename PC preset">✎</button>
       <button class="del" data-del="${esc(name)}" title="Delete PC preset">✕</button>
     </span>`);
   }
@@ -734,7 +746,8 @@ function applyStatusPayload(data) {
     parts.push(`<button class="push-btn ${cls}" data-key="${esc(key)}" data-label="${esc(label)}">${esc(label)}</button>`);
   }
   qp.innerHTML = parts.join('');
-  qp.querySelectorAll('.push-btn').forEach(b => { b.onclick = () => pushLayout(b.dataset.key, b.dataset.label); });
+  qp.querySelectorAll('.push-btn').forEach(b => { b.onclick = () => pushLayout(b.dataset.key, b.dataset.label, selectedGlyphs); });
+  qp.querySelectorAll('button.ren').forEach(b => { b.onclick = () => renamePreset(b.dataset.ren); });
   qp.querySelectorAll('button.del').forEach(b => { b.onclick = () => deletePreset(b.dataset.del); });
 }
 
@@ -749,28 +762,48 @@ async function setDriverMode(mode, silent = false) {
 
 document.querySelectorAll('#glyphBtns button').forEach(btn => {
   btn.onclick = async () => {
-    selectedGlyphs = btn.dataset.g;
+    const g = btn.dataset.g;
+    const d = g === 'xbox' ? 'x360' : 'ds4';
+    selectedGlyphs = g;
+    selectedDriver = d;
     renderGlyphBtns();
-    await setDriverMode(selectedGlyphs === 'xbox' ? 'x360' : 'ds4', true);
-    await pushLayout(currentRoomKey, currentRoomLabel);
+    renderDriverBtns();
+    await pushLayout(currentRoomKey, currentRoomLabel, g, d);
   };
 });
 document.querySelectorAll('#driverBtns button').forEach(btn => { btn.onclick = () => setDriverMode(btn.dataset.d, false); });
 
-async function pushLayout(key, label) {
+async function pushLayout(key, label, glyphs = selectedGlyphs, driverMode = null) {
   currentRoomKey = key;
   currentRoomLabel = label;
+  selectedGlyphs = glyphs;
+  const payload = { key, glyphs, label };
+  if (driverMode) payload.driver_mode = driverMode;
   const res = await fetch('/api/room-layout', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key, glyphs: selectedGlyphs, label })
+    body: JSON.stringify(payload)
   });
-  if (res.ok) { note('Pushed "' + label + '" (' + selectedGlyphs.toUpperCase() + ') to all phones'); refresh(); }
+  if (res.ok) {
+    note('Pushed "' + label + '" (' + glyphs.toUpperCase() + ') to all phones');
+    refresh();
+  }
 }
 
 async function kickPlayer(slotNum) {
   await fetch('/api/kick', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: slotNum }) });
   note('Cleared Player ' + slotNum);
   refresh();
+}
+async function renamePreset(oldName) {
+  const next = prompt('Rename PC preset "' + oldName + '" to:', oldName);
+  if (!next || !next.trim() || next.trim() === oldName) return;
+  const res = await fetch('/api/layouts/rename', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ old_name: oldName, new_name: next.trim() })
+  });
+  const data = await res.json();
+  if (res.ok && data.ok) { note('Renamed "' + oldName + '" → "' + data.new_name + '"'); refresh(); }
+  else note(data.error || 'Rename failed');
 }
 async function deletePreset(name) {
   if (!confirm('Delete PC preset "' + name + '"?')) return;
@@ -950,6 +983,31 @@ def make_app(manager: SlotManager, pair_url: str):
         await broadcast_presets()
         return web.json_response({"ok": True, "name": name, "presets": presets})
 
+    async def api_rename_layout(request):
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+        old_name = str(body.get("old_name", "")).strip()
+        new_name = str(body.get("new_name", "")).strip()[:40]
+        if not old_name or not new_name:
+            return web.json_response({"ok": False, "error": "Both old and new names are required"}, status=400)
+
+        presets = load_pc_presets()
+        if old_name not in presets:
+            return web.json_response({"ok": False, "error": "Preset not found"}, status=404)
+        if new_name != old_name and new_name in presets:
+            return web.json_response({"ok": False, "error": f'Preset "{new_name}" already exists'}, status=409)
+
+        presets[new_name] = presets.pop(old_name)
+        save_pc_presets(presets)
+        if room_state["key"] == f"pc:{old_name}":
+            room_state["key"] = f"pc:{new_name}"
+            room_state["label"] = new_name
+        print(f"[*] Renamed PC preset: {old_name} -> {new_name}")
+        await broadcast_presets()
+        return web.json_response({"ok": True, "old_name": old_name, "new_name": new_name, "presets": presets})
+
     async def api_delete_layout(request):
         name = request.query.get("name", "").strip()
         presets = load_pc_presets()
@@ -966,6 +1024,19 @@ def make_app(manager: SlotManager, pair_url: str):
             body = await request.json()
         except Exception:
             return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
+        # Atomic optional driver switch (prevents console-button race condition)
+        driver_mode = body.get("driver_mode")
+        if driver_mode in ("ds4", "x360", "auto"):
+            updated = manager.set_driver_mode(driver_mode)
+            print(f"[*] Virtual controller driver switched to: {driver_mode.upper()}")
+            for idx, entry in updated:
+                try:
+                    await entry["ws"].send_json(
+                        {"t": "assigned", "slot": idx, "mode": entry["mode"], "max_players": manager.max_players, "fallback": False}
+                    )
+                except Exception:
+                    pass
 
         key = str(body.get("key", room_state["key"]))
         glyphs = body.get("glyphs", room_state["glyphs"])
@@ -1154,6 +1225,7 @@ def make_app(manager: SlotManager, pair_url: str):
     app.router.add_post("/api/driver-mode", api_driver_mode)
     app.router.add_get("/api/layouts", api_get_layouts)
     app.router.add_post("/api/layouts", api_save_layout)
+    app.router.add_post("/api/layouts/rename", api_rename_layout)
     app.router.add_delete("/api/layouts", api_delete_layout)
     app.router.add_post("/api/room-layout", api_set_room_layout)
     app.router.add_post("/api/kick", api_kick)

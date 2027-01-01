@@ -21,6 +21,7 @@ MAX_X360 = 4
 
 BUILTIN_META = [
     ("builtin:full", "Full Pad"),
+    ("builtin:symmetrical", "Symmetrical (Luna)"),
     ("builtin:quad_kart", "4-Quad Kart"),
     ("builtin:joycon", "Switch / Kart"),
     ("builtin:smash", "Smash / Fight"),

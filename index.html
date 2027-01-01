@@ -31,6 +31,50 @@
     --glow: 18px;
   }
 
+
+  /* Frosted Glass (Luna): sleek translucent monochrome strokes & native glass */
+  body[data-theme="glass"] {
+    --bg: #080b10;
+    --dot-grid: rgba(255,255,255,.025);
+    --ctrl-bg: rgba(255,255,255,.065);
+    --ctrl-text: rgba(255,255,255,.92);
+    --stick-bg: rgba(255,255,255,.035);
+    --tile-bg: rgba(255,255,255,.05);
+    --knob-bg: radial-gradient(circle at 35% 30%, rgba(255,255,255,.22), rgba(255,255,255,.07));
+    --knob-text: rgba(255,255,255,.88);
+    --dpad-arm: rgba(255,255,255,.075);
+    --dpad-text: rgba(255,255,255,.78);
+    --ring-line: rgba(255,255,255,.22);
+    --panel-bg: rgba(18,22,30,.90);
+    --border: rgba(255,255,255,.12);
+    --glow: 16px;
+  }
+  body[data-theme="glass"] .ctrl {
+    border-width: 1.5px;
+    border-color: rgba(255,255,255,.42);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 4px 14px rgba(0,0,0,.28);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-weight: 600;
+  }
+  body[data-theme="glass"] .ctrl.active {
+    background: rgba(255,255,255,.88);
+    border-color: #ffffff;
+    color: #080b10;
+    box-shadow: 0 0 18px rgba(255,255,255,.38);
+  }
+  body[data-theme="glass"] .ctrl.kind-stick .stick-knob {
+    border-color: rgba(255,255,255,.55);
+  }
+  body[data-theme="glass"] .dpad-arm {
+    border: 1.5px solid rgba(255,255,255,.38);
+  }
+  body[data-theme="glass"] .dpad-arm.lit {
+    background: rgba(255,255,255,.88);
+    border-color: #ffffff;
+    color: #080b10;
+  }
+
   /* OLED Stealth: true black, minimal borders, ultra-low glare */
   body[data-theme="oled"] {
     --bg: #000000;
@@ -247,9 +291,9 @@
 
   #menuPill {
     position: fixed; top: max(8px, calc(env(safe-area-inset-top, 0px) + 6px)); left: 50%; transform: translateX(-50%);
-    z-index: 32; display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 14px; border-radius: 999px;
-    background: rgba(20,26,35,.92); border: 1.5px solid var(--slot-color); color: #e6edf3; font-size: 13px; font-weight: 700;
-    cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.45);
+    z-index: 32; display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 13px; border-radius: 999px;
+    background: rgba(18,22,30,.76); border: 1px solid rgba(255,255,255,.18); color: #f0f6fc; font-size: 12px; font-weight: 600;
+    cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.4); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   }
   #menuPill.hidden { display: none; }
   #gyroRecenterBtn {
@@ -297,27 +341,42 @@
   }
   #toast.show { opacity: 1; }
 
-  button, select, input[type="text"] { background: #212833; color: #e6edf3; border: 1px solid #38414e; border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 600; }
+  button, select, input[type="text"] {
+    background: rgba(255,255,255,.07); color: #f0f6fc; border: 1px solid rgba(255,255,255,.12);
+    border-radius: 11px; padding: 8px 11px; font-size: 12px; font-weight: 600; transition: background .12s, border-color .12s;
+  }
+  select option { background: #141922; color: #f0f6fc; }
   button, select { white-space: nowrap; cursor: pointer; }
   button:disabled { opacity: 0.38; cursor: default; }
-  button.pill { border-radius: 999px; }
-  button.primary { background: #1f6feb; border-color: #388bfd; }
-  button.success { background: #238636; border-color: #2ea043; }
-  button.warn { background: #9e6a03; border-color: #d29922; }
-  button.danger { background: #b62324; border-color: #f85149; }
-  button.toggle-on { background: #132a1d; border-color: #2ea043; color: #7ee787; }
+  button.pill { border-radius: 999px; padding: 6px 13px; }
+  button.primary { background: rgba(56,139,253,.22); border-color: rgba(88,166,255,.55); color: #a5d6ff; }
+  button.success { background: rgba(46,160,67,.22); border-color: rgba(63,185,80,.55); color: #7ee787; }
+  button.warn { background: rgba(210,153,34,.20); border-color: rgba(210,153,34,.55); color: #f2cc60; }
+  button.danger { background: rgba(248,81,73,.18); border-color: rgba(248,81,73,.5); color: #ffa198; }
+  button.toggle-on { background: rgba(46,160,67,.22); border-color: rgba(63,185,80,.6); color: #7ee787; }
 
-  #menuModal, #qrModal { position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 60; display: none; align-items: center; justify-content: center; padding: 14px; }
+  #menuModal, #qrModal {
+    position: fixed; inset: 0; background: rgba(0,0,0,.62); z-index: 60; display: none;
+    align-items: center; justify-content: center; padding: 14px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
   #menuModal.visible, #qrModal.visible { display: flex; }
-  #menuCard, #qrCard { background: var(--panel-bg); color: #e6edf3; border: 1px solid var(--border); border-radius: 16px; padding: 15px; width: min(420px, 94vw); max-height: 92dvh; overflow-y: auto; }
-  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #262c36; }
-  .brand-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .brand-line svg { width: 26px; height: 26px; border-radius: 6px; flex-shrink: 0; }
-  .status-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; min-width: 0; }
+  #menuCard, #qrCard {
+    background: rgba(18,22,30,.92); color: #f0f6fc; border: 1px solid rgba(255,255,255,.12);
+    border-radius: 20px; padding: 16px; width: min(420px, 94vw); max-height: 92dvh; overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.08);
+    backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 11px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .brand-line { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .brand-line svg { width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0; }
+  .status-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+  .menu-sec { font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #7d8590; margin: 12px 0 6px 2px; }
+  .menu-sec:first-of-type { margin-top: 2px; }
   .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .field { display: flex; flex-direction: column; gap: 4px; }
   .field.span2 { grid-column: span 2; }
-  .field label { font-size: 11px; color: #9aa4b2; font-weight: 600; }
+  .field label { font-size: 11px; color: #8b949e; font-weight: 500; padding-left: 2px; }
   .field select, .field input { width: 100%; padding: 8px 10px; }
   .action-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 12px; }
   .action-row button { padding: 9px 4px; font-size: 11px; }
@@ -405,31 +464,41 @@
   .ctrl.shape-circle .resize-handle { right: 9%; bottom: 9%; }
   .ctrl.selected .resize-handle { display: flex; }
 
+  .ctrl.kind-stick.stick-active { z-index: 25 !important; }
   .ctrl.kind-stick.shape-circle { border-radius: 50%; background: var(--stick-bg); }
-  .stick-ring { position: absolute; inset: 14%; border-radius: 50%; border: 1px dashed var(--ring-line); opacity: 0.45; pointer-events: none; }
+  .stick-ring { position: absolute; inset: 14%; border-radius: 50%; border: 1px solid var(--ring-line); opacity: 0.4; pointer-events: none; }
   .stick-knob {
-    width: 46%; height: 46%; border-radius: 50%; pointer-events: none;
-    background: var(--knob-bg); border: 2px solid var(--accent, #58a6ff);
+    width: 48%; height: 48%; border-radius: 50%; pointer-events: none;
+    background: var(--knob-bg); border: 1.5px solid var(--accent, #58a6ff);
     display: flex; align-items: center; justify-content: center; color: var(--knob-text); will-change: transform;
+    box-shadow: 0 3px 10px rgba(0,0,0,.35);
   }
 
   .ctrl.kind-stick.stick-float { background: var(--stick-bg); overflow: hidden; }
   .float-base {
     position: absolute; left: 50%; top: 50%; width: 108px; height: 108px; transform: translate(-50%, -50%);
-    border-radius: 50%; border: 2px dashed var(--ring-line); display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; border: 1.5px dashed var(--ring-line); display: flex; align-items: center; justify-content: center;
     pointer-events: none; opacity: 0.55; transition: opacity 0.08s ease;
   }
   .float-base.engaged { opacity: 1; border-style: solid; border-color: var(--accent, #58a6ff); background: rgba(11,15,20,.48); }
   .float-base .stick-knob { width: 48%; height: 48%; }
   .ctrl.stick-float .edit-sub { position: absolute; top: 8px; }
 
-  .ctrl.kind-dpad { border-radius: 22%; background: var(--stick-bg); }
-  .dpad-arm { position: absolute; background: var(--dpad-arm); border-radius: 6px; pointer-events: none; display: flex; align-items: center; justify-content: center; font-size: inherit; color: var(--dpad-text); }
-  .dpad-u { top: 8%; left: 34%; width: 32%; height: 30%; }
-  .dpad-d { bottom: 8%; left: 34%; width: 32%; height: 30%; }
-  .dpad-l { left: 8%; top: 34%; width: 30%; height: 32%; }
-  .dpad-r { right: 8%; top: 34%; width: 30%; height: 32%; }
-  .dpad-arm.lit { background: var(--accent, #58a6ff); color: #0b0f14; }
+  /* Sculpted 4-way cross D-Pad (no bulky outer square box) */
+  .ctrl.kind-dpad {
+    background: transparent !important; border-color: transparent !important;
+    box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  .dpad-arm {
+    position: absolute; background: var(--dpad-arm); pointer-events: none;
+    display: flex; align-items: center; justify-content: center; font-size: inherit; color: var(--dpad-text);
+    border: 1.5px solid var(--accent, #58a6ff); transition: background .04s, color .04s;
+  }
+  .dpad-u { top: 2%; left: 33%; width: 34%; height: 34%; border-radius: 10px 10px 3px 3px; }
+  .dpad-d { bottom: 2%; left: 33%; width: 34%; height: 34%; border-radius: 3px 3px 10px 10px; }
+  .dpad-l { left: 2%; top: 33%; width: 34%; height: 34%; border-radius: 10px 3px 3px 10px; }
+  .dpad-r { right: 2%; top: 33%; width: 34%; height: 34%; border-radius: 3px 10px 10px 3px; }
+  .dpad-arm.lit { background: var(--accent, #58a6ff); color: #0b0f14; box-shadow: 0 0 14px var(--accent, #58a6ff); }
 
   #qrCard { text-align: center; width: min(320px, 90vw); display: flex; flex-direction: column; align-items: center; gap: 8px; }
   #qrImg { width: min(210px, 50dvh); height: min(210px, 50dvh); background: #fff; border-radius: 10px; display: block; }
@@ -529,6 +598,7 @@
       <div class="field">
         <label>Theme</label>
         <select id="themeSel">
+          <option value="glass">Frosted Glass (Luna)</option>
           <option value="midnight">Midnight</option>
           <option value="oled">OLED Stealth</option>
           <option value="classic">Retro Classic</option>
@@ -576,6 +646,9 @@
         <button id="gyroInvYBtn" style="flex:1">Invert Y: OFF</button>
       </div>
       <div id="gyroNote" class="gyro-note"></div>
+    </div>
+    <div style="margin-top:10px">
+      <button id="thumbGlideBtn" style="width:100%;font-size:12px">Thumb Glide (Hold 1st Btn): ON</button>
     </div>
     <div id="nintSwapRow">
       <button id="nintSwapBtn">Steam A↔B / X↔Y Swap: OFF</button>
@@ -674,7 +747,7 @@
 const PB_VER = "__PB_VER__";
 const SLOT_COLORS = ["#58a6ff","#f85149","#3fb950","#d29922","#bc8cff","#39d2c0","#f778ba","#f0883e"];
 const COLORS = ["#58a6ff","#3fb950","#f85149","#d29922","#bc8cff","#8b949e","#f778ba"];
-const THEME_BG_META = { midnight:"#0b0f14", oled:"#000000", classic:"#d4d8e0", gamecube:"#2c2368", glossy:"#0e1116", neon:"#06030f" };
+const THEME_BG_META = { glass:"#080b10", midnight:"#0b0f14", oled:"#000000", classic:"#d4d8e0", gamecube:"#2c2368", glossy:"#0e1116", neon:"#06030f" };
 const CONSOLE_COLORS = {
   ps:       { y:"#3fb950", b:"#f85149", a:"#58a6ff", x:"#f778ba" },
   xbox:     { y:"#d29922", b:"#f85149", a:"#3fb950", x:"#58a6ff" },
@@ -743,6 +816,27 @@ const BUILTIN_PRESETS = {
       { id:"w",  kind:"btn",   bind:"x",     label:"", x:70.2, y:38.5, w:9.6,  h:19, s:19, shape:"circle", color:-1 },
       { id:"e",  kind:"btn",   bind:"b",     label:"", x:88.2, y:38.5, w:9.6,  h:19, s:19, shape:"circle", color:-1 },
       { id:"s",  kind:"btn",   bind:"a",     label:"", x:79.2, y:56.5, w:9.6,  h:19, s:19, shape:"circle", color:-1 }
+    ]
+  },
+  symmetrical: {
+    label: "Symmetrical (Luna)",
+    controls: [
+      { id:"lt", kind:"btn",   bind:"lt",    label:"", x:3,    y:4,    w:11,   h:12, shape:"rect",   color:5 },
+      { id:"lb", kind:"btn",   bind:"lb",    label:"", x:16,   y:4,    w:11,   h:12, shape:"rect",   color:5 },
+      { id:"rb", kind:"btn",   bind:"rb",    label:"", x:73,   y:4,    w:11,   h:12, shape:"rect",   color:5 },
+      { id:"rt", kind:"btn",   bind:"rt",    label:"", x:86,   y:4,    w:11,   h:12, shape:"rect",   color:5 },
+      { id:"dp", kind:"dpad",  bind:"dpad",  label:"", x:7,    y:22,   w:15,   h:30, s:30, shape:"rect",   color:5 },
+      { id:"ls", kind:"stick", bind:"l",     label:"", x:4.5,  y:56,   w:18,   h:36, s:36, shape:"circle", color:0 },
+      { id:"n",  kind:"btn",   bind:"y",     label:"", x:78.5, y:18,   w:8,    h:16, s:16, shape:"circle", color:-1 },
+      { id:"w",  kind:"btn",   bind:"x",     label:"", x:70.5, y:31,   w:8,    h:16, s:16, shape:"circle", color:-1 },
+      { id:"e",  kind:"btn",   bind:"b",     label:"", x:86.5, y:31,   w:8,    h:16, s:16, shape:"circle", color:-1 },
+      { id:"s",  kind:"btn",   bind:"a",     label:"", x:78.5, y:44,   w:8,    h:16, s:16, shape:"circle", color:-1 },
+      { id:"l3", kind:"btn",   bind:"l3",    label:"L3", x:63.5, y:62, w:6.5,  h:13, s:13, shape:"circle", color:5 },
+      { id:"r3", kind:"btn",   bind:"r3",    label:"R3", x:63.5, y:79, w:6.5,  h:13, s:13, shape:"circle", color:5 },
+      { id:"rs", kind:"stick", bind:"r",     label:"", x:74.5, y:58,   w:18,   h:36, s:36, shape:"circle", color:4 },
+      { id:"bk", kind:"btn",   bind:"back",  label:"", x:36,   y:82,   w:7.5,  h:12, shape:"circle", s:12, color:5 },
+      { id:"gd", kind:"btn",   bind:"guide", label:"", x:46.2, y:82,   w:7.5,  h:12, shape:"circle", s:12, color:0 },
+      { id:"st", kind:"btn",   bind:"start", label:"", x:56.5, y:82,   w:7.5,  h:12, shape:"circle", s:12, color:5 }
     ]
   },
   quad_kart: {
@@ -943,10 +1037,11 @@ let controls = [], pcPresets = {}, localPresets = loadLocalPresets();
 let currentPresetKey = localStorage.getItem("padbridge_preset") || "builtin:full";
 if (currentPresetKey === "local:custom") currentPresetKey = "local:Local Draft";
 let glyphStyle = localStorage.getItem("padbridge_glyphs") || "nintendo";
-let themeName = localStorage.getItem("padbridge_theme") || "midnight";
+let themeName = localStorage.getItem("padbridge_theme") || "glass";
 let sidewaysMode = localStorage.getItem("padbridge_sideways") || "off";
 let playerName = localStorage.getItem("padbridge_name") || "";
 let swapNintendoPC = localStorage.getItem("padbridge_swap_nint") === "1";
+let thumbGlide = localStorage.getItem("padbridge_thumb_glide") !== "0";
 let loadedFromHash = false, isDirty = false, editMode = false, trackpadMode = false;
 let editBarPos = "top", snapToGrid = true, selectedId = null;
 let ws = null, reconnectTimer = null, pingTimer = null, lastRtt = null;
@@ -979,7 +1074,7 @@ const trackpadOverlay = $("trackpadOverlay"), tpSurface = $("tpSurface"), tpSens
 const menuPill = $("menuPill"), pillDot = $("pillDot"), pillText = $("pillText");
 const menuModal = $("menuModal"), drawerDot = $("drawerDot"), drawerStatus = $("drawerStatus");
 const slotSel = $("slotSel"), nameInput = $("nameInput"), glyphSel = $("glyphSel"), themeSel = $("themeSel"), presetSel = $("presetSel"), sidewaysSel = $("sidewaysSel");
-const nintSwapRow = $("nintSwapRow"), nintSwapBtn = $("nintSwapBtn"), disconnectBtn = $("disconnectBtn"), reconnectBtn = $("reconnectBtn"), wakeBtn = $("wakeBtn");
+const thumbGlideBtn = $("thumbGlideBtn"), nintSwapRow = $("nintSwapRow"), nintSwapBtn = $("nintSwapBtn"), disconnectBtn = $("disconnectBtn"), reconnectBtn = $("reconnectBtn"), wakeBtn = $("wakeBtn");
 const gyroBox = $("gyroBox"), gyroModeSel = $("gyroModeSel"), gyroSensEl = $("gyroSens"), gyroSensVal = $("gyroSensVal"), gyroEnableBtn = $("gyroEnableBtn"), gyroZeroBtn = $("gyroZeroBtn"), gyroInvXBtn = $("gyroInvXBtn"), gyroInvYBtn = $("gyroInvYBtn"), gyroNote = $("gyroNote"), gyroRecenterBtn = $("gyroRecenterBtn");
 const editBar = $("editBar"), addMenuBtn = $("addMenuBtn"), addMenu = $("addMenu");
 const undoBtn = $("undoBtn"), saveMenuBtn = $("saveMenuBtn"), saveMenu = $("saveMenu");
@@ -1075,6 +1170,17 @@ nintSwapBtn.onclick = () => {
   swapNintendoPC = !swapNintendoPC;
   localStorage.setItem("padbridge_swap_nint", swapNintendoPC ? "1" : "0");
   syncSwapUI();
+function syncThumbGlideUI() {
+  thumbGlideBtn.textContent = `Thumb Glide (Hold 1st Btn): ${thumbGlide ? "ON" : "OFF"}`;
+  thumbGlideBtn.classList.toggle("toggle-on", thumbGlide);
+}
+thumbGlideBtn.onclick = () => {
+  thumbGlide = !thumbGlide;
+  localStorage.setItem("padbridge_thumb_glide", thumbGlide ? "1" : "0");
+  syncThumbGlideUI();
+  showToast(thumbGlide ? "Thumb Glide ON (PPSSPP style)" : "Thumb Glide OFF");
+};
+syncThumbGlideUI();
   showToast(swapNintendoPC ? "Steam A↔B swap ON" : "Switch layout restored");
 };
 syncSwapUI();
@@ -1232,14 +1338,21 @@ function getHeldButtons() {
   const set = new Set();
   for (const id of latchedIds) addControlBinds(set, controls.find(x => x.id === id));
   for (const p of activePointers.values()) {
-    if (p.kind === "btn" && p.ctrlId) addControlBinds(set, controls.find(x => x.id === p.ctrlId));
-    else if (p.kind === "dpad") p.dirs.forEach(d => set.add(d));
+    if (p.kind === "btn") {
+      if (p.ctrlId) addControlBinds(set, controls.find(x => x.id === p.ctrlId));
+      if (p.glideId && p.glideId !== p.ctrlId) addControlBinds(set, controls.find(x => x.id === p.glideId));
+    } else if (p.kind === "dpad") p.dirs.forEach(d => set.add(d));
   }
   return [...set];
 }
 function updateButtonVisuals() {
   const heldIds = new Set(latchedIds);
-  for (const p of activePointers.values()) if (p.kind === "btn" && p.ctrlId) heldIds.add(p.ctrlId);
+  for (const p of activePointers.values()) {
+    if (p.kind === "btn") {
+      if (p.ctrlId) heldIds.add(p.ctrlId);
+      if (p.glideId) heldIds.add(p.glideId);
+    }
+  }
   canvas.querySelectorAll(".ctrl.kind-btn").forEach(el => el.classList.toggle("active", heldIds.has(el.dataset.id)));
 }
 
@@ -1273,7 +1386,7 @@ function scheduleSend(immediate = false) {
 function releaseAllInputs() {
   activePointers.clear(); latchedIds.clear();
   axes.lx = axes.ly = axes.rx = axes.ry = 0;
-  canvas.querySelectorAll(".ctrl.active").forEach(el => el.classList.remove("active"));
+  canvas.querySelectorAll(".ctrl.active, .ctrl.stick-active").forEach(el => el.classList.remove("active", "stick-active"));
   canvas.querySelectorAll(".dpad-arm.lit").forEach(el => el.classList.remove("lit"));
   canvas.querySelectorAll(".stick-knob").forEach(el => el.style.transform = "translate(0,0)");
   canvas.querySelectorAll(".float-base").forEach(el => { el.classList.remove("engaged"); el.style.left = "50%"; el.style.top = "50%"; });
@@ -1595,7 +1708,7 @@ function attachPointerHandlers(c, el, rz) {
         const [flx, fly] = toLocalDelta(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
         base.style.left = (el.clientWidth / 2 + flx) + "px"; base.style.top = (el.clientHeight / 2 + fly) + "px"; base.classList.add("engaged");
       }
-      activePointers.set(e.pointerId, p); updateStick(p, e.clientX, e.clientY); scheduleSend(true);
+      el.classList.add("stick-active"); activePointers.set(e.pointerId, p); updateStick(p, e.clientX, e.clientY); scheduleSend(true);
     } else if (c.kind === "dpad") {
       el.setPointerCapture(e.pointerId);
       const p = { kind: "dpad", el, rect: el.getBoundingClientRect(), dirs: [] };
@@ -1648,6 +1761,7 @@ function attachPointerHandlers(c, el, rz) {
     if (!p || p.kind === "btn") return;
     activePointers.delete(e.pointerId);
     if (p.kind === "stick") {
+      p.el.classList.remove("stick-active");
       axes[p.axis + "x"] = 0; axes[p.axis + "y"] = 0; p.knob.style.transform = "translate(0,0)";
       if (p.floating && p.base) { p.base.classList.remove("engaged"); p.base.style.left = "50%"; p.base.style.top = "50%"; }
     } else if (p.kind === "dpad") p.el.querySelectorAll(".dpad-arm").forEach(a => a.classList.remove("lit"));
@@ -1662,8 +1776,15 @@ window.addEventListener("pointermove", e => {
   const p = activePointers.get(e.pointerId);
   if (!p || p.kind !== "btn") return;
   const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".ctrl.kind-btn");
-  if (!target) return;
-  const nextCtrl = controls.find(x => x.id === target.dataset.id);
+  const nextCtrl = target ? controls.find(x => x.id === target.dataset.id) : null;
+  if (thumbGlide) {
+    const nextGlide = (nextCtrl && !nextCtrl.latch && nextCtrl.id !== p.ctrlId) ? nextCtrl.id : null;
+    if (p.glideId === nextGlide) return;
+    p.glideId = nextGlide;
+    if (nextGlide && navigator.vibrate) navigator.vibrate(8);
+    updateButtonVisuals(); scheduleSend(true);
+    return;
+  }
   if (!nextCtrl || nextCtrl.latch || p.ctrlId === nextCtrl.id) return;
   p.ctrlId = nextCtrl.id;
   if (navigator.vibrate) navigator.vibrate(8);
